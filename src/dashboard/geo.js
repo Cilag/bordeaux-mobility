@@ -92,6 +92,32 @@ export function memoizeByFeature(resolve) {
   }
 }
 
+// Aire d'un anneau [lon, lat] en km² : projection équirectangulaire locale
+// (x = λ·cos φ₀·R, y = φ·R) puis formule du lacet (shoelace) :
+// A = ½ |Σ (xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)|. Erreur < 0,5 % à l'échelle d'une commune.
+function ringAreaKm2(ring) {
+  if (!ring || ring.length < 4) return 0
+  const R = 6371
+  const toRad = (d) => (d * Math.PI) / 180
+  const lat0 = toRad(ring.reduce((s, c) => s + c[1], 0) / ring.length)
+  const pts = ring.map(([lon, lat]) => [toRad(lon) * Math.cos(lat0) * R, toRad(lat) * R])
+  let sum = 0
+  for (let i = 0; i < pts.length - 1; i++) sum += pts[i][0] * pts[i + 1][1] - pts[i + 1][0] * pts[i][1]
+  return Math.abs(sum) / 2
+}
+
+// Aire d'un Polygon / MultiPolygon en km² (trous déduits).
+export function polygonAreaKm2(geometry) {
+  if (!geometry) return 0
+  const polys = geometry.type === 'Polygon' ? [geometry.coordinates]
+    : geometry.type === 'MultiPolygon' ? geometry.coordinates : []
+  let total = 0
+  for (const rings of polys) {
+    rings.forEach((r, i) => { total += i === 0 ? ringAreaKm2(r) : -ringAreaKm2(r) })
+  }
+  return Math.max(0, total)
+}
+
 // Distance haversine entre deux points [lon, lat] en km.
 export function haversineKm(a, b) {
   const R = 6371

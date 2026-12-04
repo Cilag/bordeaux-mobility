@@ -9,6 +9,10 @@ import CyclingByYearChart from './CyclingByYearChart'
 import ParkingOccupancyChart from './ParkingOccupancyChart'
 import BikeTrafficChart from './BikeTrafficChart'
 import VcubOccupancyChart from './VcubOccupancyChart'
+import ScatterCorrelationChart from './ScatterCorrelationChart'
+import DonutChart from './DonutChart'
+import HistogramChart from './HistogramChart'
+import FormulasPanel from './FormulasPanel'
 
 // charts: [{ key, title, status, date, type, data, props?, formula?, sources?, wide?, byCommune? }]
 // onSelectZone(commune) : clic sur une barre ou une cellule « commune »
@@ -26,6 +30,9 @@ export default function ChartGrid({ charts, onSelectZone }) {
             date={c.date}
             formula={c.formula}
             sources={c.sources}
+            tex={c.tex}
+            calc={c.calc}
+            vars={c.vars}
             wide={c.wide}
           >
             {c.type === 'features-par-jeu' && <FeaturesByDatasetChart data={c.data} />}
@@ -37,6 +44,10 @@ export default function ChartGrid({ charts, onSelectZone }) {
             {c.type === 'parking-occupancy' && <ParkingOccupancyChart data={c.data} {...c.props} onSelect={onSelect} />}
             {c.type === 'velo-traffic-par-zone' && <BikeTrafficChart data={c.data} />}
             {c.type === 'vcub-occupancy' && <VcubOccupancyChart data={c.data} onSelect={onSelect} />}
+            {c.type === 'scatter' && <ScatterCorrelationChart data={c.data} {...c.props} onSelect={onSelect} />}
+            {c.type === 'donut' && <DonutChart data={c.data} {...c.props} />}
+            {c.type === 'histogram' && <HistogramChart data={c.data} {...c.props} />}
+            {c.type === 'formulas' && <FormulasPanel items={c.data} />}
             {c.type === 'table' && <DataTable rows={c.data} {...c.props} onSelectZone={onSelectZone} />}
           </ChartCard>
         )

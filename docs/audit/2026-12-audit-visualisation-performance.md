@@ -172,6 +172,7 @@ graphiques temporels et les corrélations sérieuses.
 | 1b (fait) | Référentiels lourds sans graphique (filaire voirie, tracés TBM, carrefours routiers : ~54 Mo) non téléchargés tant qu'ils ne sont pas cochés ; annulations non comptées comme erreurs | Faible |
 | 1 (PR ouverte) | Streaming proxy, fraîcheur par niveau, Canvas, popups paresseuses, cache commune, split Recharts, module de formules testé, correction VCub | Faible |
 | 2 (fait, même PR) | KPI usager avec formule, volet « Formule et sources » sur chaque graphique, tableaux dynamiques (parkings, VCub) triables avec recherche et export CSV, cross-filtering par clic sur une commune, « offre / demande » remplacé par l'occupation pondérée par commune | Faible à moyen |
+| 2b (fait) | Formules rendues en LaTeX (KaTeX) visibles sur chaque graphique + panneau « Formules et calculs » avec les valeurs du moment ; nuage de points + régression (Pearson, R²) ; anneaux de répartition (états VCub, tension parkings) ; histogrammes ; tableaux « indicateurs par commune » avec densités (surface calculée par la formule du lacet) en heatmap ; tableau des événements de circulation | Faible |
 | 3 | Route `/api/stats/<domaine>` (agrégats serveur), chargement des couches à la demande, clustering | Moyen |
 | 4 | Historisation cron + graphiques temporels et corrélations | Moyen |
 | 5 | Tuiles vectorielles / MapLibre GL pour les référentiels lourds | Moyen à élevé |
