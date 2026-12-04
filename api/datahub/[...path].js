@@ -43,7 +43,10 @@ export default async function handler(req, res) {
     Readable.fromWeb(response.body).pipe(res)
   } catch (err) {
     // Scrub la clé du message d'erreur au cas où fetch l'a incluse (DNS, abort, etc.).
-    const detail = err.message?.replace(key, '[redacted]') ?? 'unknown error'
-    res.status(502).json({ error: 'upstream fetch failed', detail })
+    // err.cause porte la vraie raison réseau (ECONNRESET, ETIMEDOUT, UND_ERR_…).
+    const scrub = (v) => (typeof v === 'string' ? v.replaceAll(key, '[redacted]') : v)
+    const detail = scrub(err.message) ?? 'unknown error'
+    const cause = scrub(err.cause?.code ?? err.cause?.message ?? null)
+    res.status(502).json({ error: 'upstream fetch failed', detail, cause, region: process.env.VERCEL_REGION ?? null })
   }
 }
