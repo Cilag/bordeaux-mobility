@@ -1,10 +1,22 @@
 // Function Vercel (Node runtime).
 // Forward des requêtes /api/datahub/* vers data.bordeaux-metropole.fr
 // en ajoutant la clé DATAHUB_API_KEY (env Vercel) côté serveur.
-// Cache CDN 5 min : les données changent quotidiennement.
 //
-// Le runtime Node est nécessaire (pas Edge) car certaines réponses
-// dépassent 4 MB (lignes-tbm-tracees ≈ 25 MB).
+// - Cache CDN selon le jeu (src/datasets/refresh.js) : 60 s pour le temps réel,
+//   1 h pour les inventaires, 24 h pour les référentiels (tracés, voirie).
+// - Réponse streamée : une réponse bufferisée est plafonnée à 4,5 Mo par
+//   Vercel, or certains jeux la dépassent (lignes-tbm-tracees ≈ 25 Mo).
+import { Readable } from 'node:stream'
+import { refreshFor } from '../../src/datasets/refresh.js'
+
+// Seuls les chemins GeoJSON du DataHub sont relayés (pas d'open proxy).
+const ALLOWED_PATH = /^\/geojson\/features\/[A-Z0-9_]+(\?.*)?$/
+
+export function cacheControlFor(subPath) {
+  const id = subPath.match(/^\/geojson\/features\/([A-Z0-9_]+)/)?.[1]
+  const { sMaxAge, swr } = refreshFor(id)
+  return `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=${swr}`
+}
 
 export default async function handler(req, res) {
   const key = process.env.DATAHUB_API_KEY
@@ -15,16 +27,20 @@ export default async function handler(req, res) {
   // req.url ressemble à "/api/datahub/geojson/features/SV_ARRET_P"
   // on enlève le préfixe pour reconstruire l'URL upstream.
   const subPath = req.url.replace(/^\/api\/datahub/, '')
+  if (!ALLOWED_PATH.test(subPath)) {
+    return res.status(400).json({ error: 'chemin non autorisé' })
+  }
   const separator = subPath.includes('?') ? '&' : '?'
   const upstream = `https://data.bordeaux-metropole.fr${subPath}${separator}key=${key}`
 
   try {
     const response = await fetch(upstream)
-    const body = await response.text()
     res.status(response.status)
     res.setHeader('Content-Type', response.headers.get('content-type') ?? 'application/json')
-    res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=60')
-    res.send(body)
+    // Pas de cache CDN sur une erreur upstream : on retentera à la prochaine requête.
+    res.setHeader('Cache-Control', response.ok ? cacheControlFor(subPath) : 'no-store')
+    if (!response.body) return res.end()
+    Readable.fromWeb(response.body).pipe(res)
   } catch (err) {
     // Scrub la clé du message d'erreur au cas où fetch l'a incluse (DNS, abort, etc.).
     const detail = err.message?.replace(key, '[redacted]') ?? 'unknown error'

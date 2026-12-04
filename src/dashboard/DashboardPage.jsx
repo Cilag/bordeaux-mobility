@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams, Navigate } from 'react-router-dom'
 import { DOMAINES } from '../datasets/schema'
@@ -13,11 +13,15 @@ import { datasetDate, oldestDate } from './freshness'
 import TopBar from './TopBar'
 import FilterRail from './FilterRail'
 import KpiRow from './KpiRow'
-import ChartGrid from './ChartGrid'
+import { tauxOccupation } from '../metrics/formulas'
 import DashboardMap from './DashboardMap'
 import LayerLegend from './LayerLegend'
 import Timeline from './Timeline'
 import './dashboard.css'
+
+// Recharts (~40 % du bundle) chargé à part : la carte et les filtres
+// s'affichent sans attendre la librairie de graphiques.
+const ChartGrid = lazy(() => import('./ChartGrid'))
 
 const TIMELINE_MIN = 2012
 const TIMELINE_MAX = 2026
@@ -36,7 +40,7 @@ function DashboardInner({ domaine }) {
   // donc dedup automatique si les deux usages coexistent.
   const carrefoursQuery = useQuery({
     queryKey: ['dataset', 'carrefours-feux'],
-    queryFn: () => loadDataset({ id: 'carrefours-feux', source: { type: 'datahub-geojson', datahubId: 'PC_CARF_P' } }),
+    queryFn: ({ signal }) => loadDataset({ id: 'carrefours-feux', source: { type: 'datahub-geojson', datahubId: 'PC_CARF_P' } }, { signal }),
   })
   const carrefoursFeatures = useMemo(() => carrefoursQuery.data?.features ?? [], [carrefoursQuery.data])
 
@@ -289,8 +293,9 @@ function DashboardInner({ domaine }) {
         const total = Number(p.total) || 0
         const libres = Number(p.libres) || 0
         const nom = p.nom || p.ident || '—'
-        if (total <= 0) return null
-        return { nom, libres, total, occupancy: +((total - libres) / total * 100).toFixed(1) }
+        const taux = tauxOccupation(total, libres)
+        if (taux == null) return null
+        return { nom, libres, total, occupancy: +taux.toFixed(1) }
       })
       .filter(Boolean)
       .sort((a, b) => b.occupancy - a.occupancy)
@@ -326,10 +331,11 @@ function DashboardInner({ domaine }) {
       if (!commune) return
       const nbvelos = Number(p.nbvelos) || 0
       const nbplaces = Number(p.nbplaces) || 0
-      if (!acc[commune]) acc[commune] = { commune, disponibles: 0, occupes: 0, total: 0 }
-      acc[commune].disponibles += nbvelos
-      acc[commune].occupes += Math.max(0, nbplaces - nbvelos)
-      acc[commune].total += nbplaces
+      // nbplaces = places (docks) LIBRES, pas la capacité : capacité = vélos + places libres.
+      if (!acc[commune]) acc[commune] = { commune, disponibles: 0, libres: 0, total: 0 }
+      acc[commune].disponibles += Math.max(0, nbvelos)
+      acc[commune].libres += Math.max(0, nbplaces)
+      acc[commune].total += Math.max(0, nbvelos) + Math.max(0, nbplaces)
     })
     return Object.values(acc)
       .filter((d) => d.total > 0)
@@ -506,7 +512,9 @@ function DashboardInner({ domaine }) {
           : (
             <>
               <KpiRow kpis={kpis} />
-              <ChartGrid charts={charts} />
+              <Suspense fallback={<p className="state-msg">Chargement des graphiques…</p>}>
+                <ChartGrid charts={charts} />
+              </Suspense>
             </>
           )}
       </div>

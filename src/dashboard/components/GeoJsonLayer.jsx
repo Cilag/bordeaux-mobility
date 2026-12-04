@@ -232,7 +232,9 @@ export default function GeoJsonLayer({ features, color = '#1e3a5f', libelle = ''
       pointToLayer={(feature, latlng) =>
         L.circleMarker(latlng, { radius, color, fillColor: color, fillOpacity: 0.7, weight: 1.5 })}
       onEachFeature={(feature, layer) => {
-        layer.bindPopup(buildPopup(libelle, feature.properties))
+        // Popup construite au clic seulement (Leaflet accepte une fonction) :
+        // évite de générer des milliers de chaînes HTML au chargement.
+        layer.bindPopup(() => buildPopup(libelle, feature.properties))
       }}
     />
   )

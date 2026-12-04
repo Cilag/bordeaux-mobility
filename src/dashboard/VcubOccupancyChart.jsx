@@ -1,7 +1,8 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts'
 
-// data: [{ commune, disponibles, occupes, total }, ...] trié par total desc (max 15)
-// disponibles = sum(nbvelos), occupes = sum(nbplaces - nbvelos) clamped ≥0
+// data: [{ commune, disponibles, libres, total }, ...] trié par total desc (max 15)
+// disponibles = Σ nbvelos, libres = Σ nbplaces (docks libres), total = disponibles + libres
+// Disponibilité D = disponibles / total (cf. src/metrics/formulas.js#disponibiliteVcub)
 export default function VcubOccupancyChart({ data }) {
   if (!data?.length) return <p className="state-msg">Aucune station VCub disponible.</p>
   const height = Math.max(280, data.length * 32 + 60)
@@ -27,7 +28,7 @@ export default function VcubOccupancyChart({ data }) {
         />
         <Legend iconType="square" wrapperStyle={{ fontSize: 11 }} />
         <Bar dataKey="disponibles" name="Vélos disponibles" stackId="vcub" fill="#2C8C5C" />
-        <Bar dataKey="occupes" name="Docks occupés" stackId="vcub" fill="#9CA3AF" radius={[0, 4, 4, 0]} />
+        <Bar dataKey="libres" name="Places libres" stackId="vcub" fill="#9CA3AF" radius={[0, 4, 4, 0]} />
       </BarChart>
     </ResponsiveContainer>
   )

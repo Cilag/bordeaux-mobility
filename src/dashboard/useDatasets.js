@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { loadDataset } from '../datasets/loadDataset'
+import { refreshFor } from '../datasets/refresh'
 
 // Charge tous les jeux d'un domaine via useQueries.
 // Renvoie un objet { [id]: { status, dataset, error, degraded } } — contrat identique
@@ -21,12 +22,14 @@ export function useDatasets(entries) {
   const results = useQueries({
     queries: entries.map((entry) => ({
       queryKey: ['dataset', entry.id],
-      // TODO(étape future) : propager `signal` à loadDataset pour annuler les requêtes
-      // en cours quand l'utilisateur navigue. Pour l'instant l'AbortSignal fourni par
-      // TanStack Query est ignoré (loadDataset ne l'accepte pas).
-      queryFn: async () => {
+      // Fraîcheur selon le jeu : 60 s + rafraîchissement auto pour le temps réel
+      // (parkings, VCub, capteurs), 30 min pour les inventaires, 24 h pour
+      // les référentiels (tracés, voirie). Cf. src/datasets/refresh.js.
+      staleTime: refreshFor(entry.source?.datahubId).staleMs,
+      refetchInterval: refreshFor(entry.source?.datahubId).refetchMs,
+      queryFn: async ({ signal }) => {
         try {
-          return await loadDataset(entry)
+          return await loadDataset(entry, { signal })
         } catch (err) {
           const prev = retriesRef.current.get(entry.id) ?? 0
           retriesRef.current.set(entry.id, prev + 1)

@@ -77,6 +77,21 @@ export function makeZoneResolver(zoneFeatures, nameField) {
   }
 }
 
+// Met en cache le résultat d'un résolveur par objet feature. Sans cache, chaque
+// graphique refait un point-dans-polygone sur les 28 communes pour chaque
+// feature. WeakMap → les entrées sont libérées avec les données quand
+// TanStack Query les remplace.
+export function memoizeByFeature(resolve) {
+  const cache = new WeakMap()
+  return function memoized(feature) {
+    if (!feature || typeof feature !== 'object') return resolve(feature)
+    if (cache.has(feature)) return cache.get(feature)
+    const value = resolve(feature)
+    cache.set(feature, value)
+    return value
+  }
+}
+
 // Distance haversine entre deux points [lon, lat] en km.
 export function haversineKm(a, b) {
   const R = 6371

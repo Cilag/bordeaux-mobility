@@ -12,6 +12,9 @@ export default function BaseMap({ children, zoom = 12 }) {
       zoom={zoom}
       style={{ height: '100%', width: '100%' }}
       zoomControl={false}
+      // Rendu Canvas au lieu d'un nœud SVG par feature : indispensable avec
+      // des dizaines de milliers d'objets (voirie, arrêts, arceaux…).
+      preferCanvas
     >
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

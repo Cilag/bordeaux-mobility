@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { loadDataset } from '../datasets/loadDataset'
-import { makeZoneResolver, detectNameField } from './geo'
+import { refreshFor } from '../datasets/refresh'
+import { makeZoneResolver, detectNameField, memoizeByFeature } from './geo'
 
 const CONTOURS_ENTRY = {
   id: 'contours-communes',
@@ -13,7 +14,8 @@ const CONTOURS_ENTRY = {
 export function useContours() {
   const { data, isPending, isError, error } = useQuery({
     queryKey: ['dataset', CONTOURS_ENTRY.id],
-    queryFn: () => loadDataset(CONTOURS_ENTRY),
+    queryFn: ({ signal }) => loadDataset(CONTOURS_ENTRY, { signal }),
+    staleTime: refreshFor(CONTOURS_ENTRY.source.datahubId).staleMs,
   })
 
   const features = useMemo(() => data?.features ?? [], [data])
@@ -26,11 +28,13 @@ export function useContours() {
   }, [features, nameField])
 
   const resolver = useMemo(() => {
-    const base = nameField ? makeZoneResolver(features, nameField) : () => null
-    // Priorité au champ `commune` quand il est déjà présent sur la feature :
-    // les données DataHub portent souvent cette information à la source, ce
-    // qui est plus rapide et plus fiable que le point-dans-polygone.
+    // Mémo par feature (cf. memoizeByFeature) : le même objet est résolu par le
+    // filtre zone puis par une dizaine d'agrégations de graphiques.
+    const base = memoizeByFeature(nameField ? makeZoneResolver(features, nameField) : () => null)
     return (feature) => {
+      // Priorité au champ `commune` quand il est déjà présent sur la feature :
+      // les données DataHub portent souvent cette information à la source, ce
+      // qui est plus rapide et plus fiable que le point-dans-polygone.
       const fromProp = feature?.properties?.commune
       if (typeof fromProp === 'string' && fromProp.trim() !== '') return fromProp
       return base(feature)

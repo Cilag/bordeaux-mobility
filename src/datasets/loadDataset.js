@@ -13,8 +13,10 @@ function buildUrl(source) {
   throw new Error(`type de source non supporté: ${source.type}`)
 }
 
-export async function loadDataset(entry) {
-  const response = await fetch(buildUrl(entry.source))
+// `signal` (AbortSignal fourni par TanStack Query) annule le téléchargement
+// quand plus aucun composant n'écoute la query (changement de domaine…).
+export async function loadDataset(entry, { signal } = {}) {
+  const response = await fetch(buildUrl(entry.source), signal ? { signal } : undefined)
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const geojson = await response.json()
   return { features: geojson?.features ?? [] }
