@@ -2,15 +2,21 @@ import { describe, it, expect } from 'vitest'
 import { initialState, dashboardReducer } from '../../dashboard/dashboardReducer'
 
 describe('dashboardReducer', () => {
-  it('has an initial state with empty filters', () => {
-    expect(initialState('mobilite')).toEqual({
-      domaine: 'mobilite',
+  it('has an initial state with empty filters (stationnement : aucun jeu différé)', () => {
+    expect(initialState('stationnement')).toEqual({
+      domaine: 'stationnement',
       filters: { categories: [], disabledIds: [], modes: [], zone: null, annee: null, from: null, to: null },
     })
   })
 
+  it('désactive par défaut les référentiels lourds (non téléchargés au démarrage)', () => {
+    expect(initialState('mobilite').filters.disabledIds.sort()).toEqual(
+      ['carrefours-routiers', 'filaire-voirie', 'lignes-tbm-tracees'],
+    )
+  })
+
   it('TOGGLE_DATASET ajoute puis enlève un id', () => {
-    const s1 = dashboardReducer(initialState('mobilite'), { type: 'TOGGLE_DATASET', value: 'arrets-tbm' })
+    const s1 = dashboardReducer(initialState('stationnement'), { type: 'TOGGLE_DATASET', value: 'arrets-tbm' })
     expect(s1.filters.disabledIds).toEqual(['arrets-tbm'])
     const s2 = dashboardReducer(s1, { type: 'TOGGLE_DATASET', value: 'arrets-tbm' })
     expect(s2.filters.disabledIds).toEqual([])

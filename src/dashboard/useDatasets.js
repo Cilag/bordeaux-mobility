@@ -16,7 +16,9 @@ import { refreshFor } from '../datasets/refresh'
 // degraded = compteur > 0.
 // retriesRef : Map jamais prunée quand `entries` change — acceptable aujourd'hui
 // car `entries` est stable par domaine (pas de churn d'IDs en pratique).
-export function useDatasets(entries) {
+// skipIds : jeux désactivés → requête non lancée (enabled: false). S'ils ont
+// déjà été chargés, la donnée en cache reste servie.
+export function useDatasets(entries, skipIds = []) {
   const retriesRef = useRef(new Map())
 
   const results = useQueries({
@@ -27,10 +29,17 @@ export function useDatasets(entries) {
       // les référentiels (tracés, voirie). Cf. src/datasets/refresh.js.
       staleTime: refreshFor(entry.source?.datahubId).staleMs,
       refetchInterval: refreshFor(entry.source?.datahubId).refetchMs,
-      queryFn: async ({ signal }) => {
+      enabled: !skipIds.includes(entry.id),
+      // Pas d'AbortSignal transmis : en dev, le double montage StrictMode annulait
+      // toute la première vague de requêtes (net::ERR_ABORTED en rouge dans l'onglet
+      // Réseau) et les plus lourdes étaient téléchargées deux fois.
+      queryFn: async () => {
         try {
-          return await loadDataset(entry, { signal })
+          return await loadDataset(entry)
         } catch (err) {
+          // Une annulation (changement de page, double montage StrictMode en dev)
+          // n'est pas une panne de la source : on ne la compte pas.
+          if (err?.name === 'AbortError') throw err
           const prev = retriesRef.current.get(entry.id) ?? 0
           retriesRef.current.set(entry.id, prev + 1)
           throw err
@@ -46,6 +55,9 @@ export function useDatasets(entries) {
   /* eslint-disable react-hooks/refs */
   return Object.fromEntries(entries.map((entry, i) => {
     const r = results[i]
+    if (r.isPending && r.fetchStatus === 'idle') {
+      return [entry.id, { status: 'inactif', dataset: null, error: null, degraded: false }]
+    }
     if (r.isPending) {
       return [entry.id, { status: 'chargement', dataset: null, error: null, degraded: false }]
     }

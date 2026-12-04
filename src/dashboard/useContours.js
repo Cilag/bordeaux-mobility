@@ -14,7 +14,7 @@ const CONTOURS_ENTRY = {
 export function useContours() {
   const { data, isPending, isError, error } = useQuery({
     queryKey: ['dataset', CONTOURS_ENTRY.id],
-    queryFn: ({ signal }) => loadDataset(CONTOURS_ENTRY, { signal }),
+    queryFn: () => loadDataset(CONTOURS_ENTRY),
     staleTime: refreshFor(CONTOURS_ENTRY.source.datahubId).staleMs,
   })
 

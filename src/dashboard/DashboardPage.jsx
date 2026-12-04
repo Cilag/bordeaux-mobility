@@ -35,7 +35,7 @@ const fmtPct = (v) => (v == null ? '—' : `${v.toFixed(0)} %`)
 function DashboardInner({ domaine }) {
   const { state, dispatch } = useDashboard()
   const entries = useMemo(() => entriesForDomaine(domaine), [domaine])
-  const datasetStates = useDatasets(entries)
+  const datasetStates = useDatasets(entries, state.filters.disabledIds)
   const { zoneNames, resolver: zoneResolver } = useContours()
 
   // Étape 1 : filtres dataset (catégorie + mode + temporel).
@@ -87,8 +87,9 @@ function DashboardInner({ domaine }) {
   const stats = useMemo(() => {
     const loaded = Object.values(datasetStates).filter((d) => d.status === 'pret').length
     const errored = Object.values(datasetStates).filter((d) => d.status === 'erreur').length
+    const inactive = Object.values(datasetStates).filter((d) => d.status === 'inactif').length
     const features = activeLayers.reduce((n, l) => n + l.features.length, 0)
-    return { loaded, errored, features, total: entries.length, visible: activeLayers.length }
+    return { loaded, errored, features, total: entries.length - inactive, inactive, visible: activeLayers.length }
   }, [datasetStates, activeLayers, entries.length])
 
   // Répartition par mode (pour le diagramme circulaire).
@@ -311,7 +312,9 @@ function DashboardInner({ domaine }) {
       label: 'Sources chargées',
       value: `${stats.loaded} / ${stats.total}`,
       tone: stats.errored > 0 ? 'tendu' : undefined,
-      formula: stats.errored > 0 ? `${stats.errored} en erreur` : `${stats.features.toLocaleString('fr-FR')} objets sur la carte`,
+      formula: stats.errored > 0
+        ? `${stats.errored} en erreur`
+        : `${stats.features.toLocaleString('fr-FR')} objets sur la carte${stats.inactive ? ` · ${stats.inactive} jeux lourds à cocher` : ''}`,
     })
     return items
   }, [domaine, synthParkings, synthVcub, nbEvenements, stats])

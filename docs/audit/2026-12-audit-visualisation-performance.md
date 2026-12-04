@@ -4,10 +4,22 @@ Périmètre : code de `main` au commit `f821bd8` (React 19 + Vite 8, Leaflet, Re
 TanStack Query, proxy Vercel `api/datahub`). 31 jeux DataHub déclarés dans
 `src/datasets/registry.js`.
 
-Mesures faites ici : build, taille du bundle, tests, lint. Les tailles des réponses
-DataHub n'ont pas pu être mesurées depuis l'environnement d'audit (domaine bloqué) ;
-les chiffres cités viennent des commentaires du code (`lignes-tbm-tracees ≈ 25 Mo`).
-À confirmer avec `npm run audit:apis` en local.
+Mesures faites ici : build, taille du bundle, tests, lint. Requêtes DataHub mesurées
+le 2026-12-04 sur le poste du développeur (`npm run audit:apis` + fetch direct) :
+32/32 endpoints en HTTP 200, JSON valide, ~81 Mo au total pour le domaine Mobilité.
+
+| Jeu | Taille | Téléchargement (direct) | Dans le navigateur (dev) |
+|---|---|---|---|
+| SV_CHEM_L — tracés TBM | 25,6 Mo | 6,4 s | 8,8 s |
+| FV_TRONC_L — filaire voirie | 20,1 Mo | 19,8 s | 29,8 s |
+| FV_TRVEL_L — aménagements cyclables | 12,9 Mo | 13,2 s | 17,9 s |
+| FV_CARRE_P — carrefours routiers | 7,0 Mo | 11,6 s | 17,8 s |
+| PC_CAPTE_PONCT_P, RH_PARCY_S | ~3,7 Mo chacun | 1,5–3,5 s | 5–6 s |
+| les 26 autres | < 2,1 Mo | < 2,5 s | 1–8 s (file d'attente derrière les gros) |
+
+Erreurs observées dans le navigateur : la première vague de requêtes était en
+`net::ERR_ABORTED` (annulation au double montage StrictMode en dev, introduite par la
+propagation de l'AbortSignal) et chaque jeu était marqué « ⚠ dégradé ». Corrigé.
 
 ---
 
@@ -157,6 +169,7 @@ graphiques temporels et les corrélations sérieuses.
 
 | Étape | Contenu | Risque |
 |---|---|---|
+| 1b (fait) | Référentiels lourds sans graphique (filaire voirie, tracés TBM, carrefours routiers : ~54 Mo) non téléchargés tant qu'ils ne sont pas cochés ; annulations non comptées comme erreurs | Faible |
 | 1 (PR ouverte) | Streaming proxy, fraîcheur par niveau, Canvas, popups paresseuses, cache commune, split Recharts, module de formules testé, correction VCub | Faible |
 | 2 (fait, même PR) | KPI usager avec formule, volet « Formule et sources » sur chaque graphique, tableaux dynamiques (parkings, VCub) triables avec recherche et export CSV, cross-filtering par clic sur une commune, « offre / demande » remplacé par l'occupation pondérée par commune | Faible à moyen |
 | 3 | Route `/api/stats/<domaine>` (agrégats serveur), chargement des couches à la demande, clustering | Moyen |

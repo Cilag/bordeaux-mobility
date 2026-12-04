@@ -22,7 +22,7 @@ const options = {
 
 function renderRail() {
   return render(
-    <DashboardProvider domaine="mobilite">
+    <DashboardProvider domaine="stationnement">
       <FilterRail options={options} />
       <StateProbe />
     </DashboardProvider>,

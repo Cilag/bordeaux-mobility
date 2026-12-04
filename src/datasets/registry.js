@@ -135,6 +135,8 @@ export const REGISTRY = [
     categorie: 'voirie',
     dateField: 'mdate',
     millesime: null,
+    // Référentiel lourd sans graphique : non téléchargé tant qu'il n'est pas coché.
+    differe: true,
     viz: ['carte'],
   },
   {
@@ -195,6 +197,8 @@ export const REGISTRY = [
     categorie: 'reseau-bus',
     dateField: 'mdate',
     millesime: null,
+    // Référentiel lourd sans graphique : non téléchargé tant qu'il n'est pas coché.
+    differe: true,
     viz: ['carte', 'kpi-comptage'],
   },
   {
@@ -291,6 +295,8 @@ export const REGISTRY = [
     categorie: 'carrefours',
     dateField: 'mdate',
     millesime: null,
+    // Référentiel lourd sans graphique : non téléchargé tant qu'il n'est pas coché.
+    differe: true,
     viz: ['carte', 'kpi-comptage'],
   },
   {
@@ -380,6 +386,13 @@ export const REGISTRY = [
     viz: ['carte', 'kpi-comptage'],
   },
 ]
+
+// Jeux « différés » : désactivés (donc non téléchargés) à l'ouverture.
+// Mesure du 2026-12-04 : filaire-voirie 20 Mo / 20–30 s, lignes-tbm-tracees
+// 26 Mo, carrefours-routiers 7 Mo / 12–18 s, soit ~54 Mo sur ~81 Mo du domaine.
+export function deferredIds(domaine) {
+  return REGISTRY.filter((e) => e.domaine === domaine && e.differe).map((e) => e.id)
+}
 
 export function entriesForDomaine(domaine) {
   return REGISTRY.filter((e) => e.domaine === domaine)
