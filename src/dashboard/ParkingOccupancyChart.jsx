@@ -1,16 +1,14 @@
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, ReferenceLine } from 'recharts'
+import { niveauTension } from '../metrics/formulas'
 
-// data: [{ nom, occupancy, libres, total }, ...] trié par occupancy desc (max 20)
-// occupancy = (total - libres) / total * 100 (0–100)
-export default function ParkingOccupancyChart({ data }) {
+const TENSION_COLORS = { fluide: '#16A34A', tendu: '#F59E0B', sature: '#DC2626', inconnu: '#9CA3AF' }
+
+// Taux d'occupation en barres horizontales, couleur = niveau de tension.
+// data: [{ [labelKey], occupancy (0–100), libres, total | capacite }, ...] déjà trié.
+// onSelect(label) : clic sur une barre (cross-filtering par commune).
+export default function ParkingOccupancyChart({ data, labelKey = 'nom', onSelect }) {
   if (!data?.length) return <p className="state-msg">Aucune donnée d'occupation disponible.</p>
   const height = Math.max(280, data.length * 32 + 60)
-
-  const getColor = (occupancy) => {
-    if (occupancy >= 80) return '#DC2626'
-    if (occupancy >= 50) return '#F59E0B'
-    return '#16A34A'
-  }
 
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -22,30 +20,33 @@ export default function ParkingOccupancyChart({ data }) {
           tick={{ fontSize: 11, fill: '#5A6B7D' }}
           tickFormatter={(v) => v + '%'}
         />
-        <YAxis
-          type="category"
-          dataKey="nom"
-          width={160}
-          tick={{ fontSize: 11, fill: '#1F2933' }}
-        />
+        <YAxis type="category" dataKey={labelKey} width={160} tick={{ fontSize: 11, fill: '#1F2933' }} />
+        <ReferenceLine x={70} stroke={TENSION_COLORS.tendu} strokeDasharray="4 4" />
+        <ReferenceLine x={90} stroke={TENSION_COLORS.sature} strokeDasharray="4 4" />
         <Tooltip
           cursor={{ fill: '#F1F4F7' }}
-          labelStyle={{ color: '#1E3A5F', fontWeight: 600 }}
           content={({ active, payload, label }) => {
             if (!active || !payload?.length) return null
             const row = payload[0].payload
-            const v = row.occupancy
+            const cap = row.total ?? row.capacite
             return (
-              <div style={{ background: '#fff', border: '1px solid #d4d4d8', borderRadius: 6, padding: '6px 10px', fontSize: 12 }}>
-                <div style={{ fontWeight: 600, color: '#1E3A5F', marginBottom: 4 }}>{label}</div>
-                <div>{`${v.toFixed(0)} % occupé (${row.libres} libres / ${row.total} places)`}</div>
+              <div className="chart-tooltip">
+                <div className="chart-tooltip-title">{label}</div>
+                <div>{`${row.occupancy.toFixed(0)} % occupé`}</div>
+                <div>{`${row.libres.toLocaleString('fr-FR')} libres / ${cap.toLocaleString('fr-FR')} places`}</div>
+                {row.parkings != null && <div>{`${row.parkings} parking(s)`}</div>}
               </div>
             )
           }}
         />
-        <Bar dataKey="occupancy" radius={[0, 4, 4, 0]}>
+        <Bar
+          dataKey="occupancy"
+          radius={[0, 4, 4, 0]}
+          cursor={onSelect ? 'pointer' : undefined}
+          onClick={onSelect ? (d) => onSelect(d?.payload?.[labelKey] ?? d?.[labelKey]) : undefined}
+        >
           {data.map((entry, index) => (
-            <Cell key={`cell-${index}`} fill={getColor(entry.occupancy)} />
+            <Cell key={`cell-${index}`} fill={TENSION_COLORS[niveauTension(entry.occupancy)]} />
           ))}
         </Bar>
       </BarChart>

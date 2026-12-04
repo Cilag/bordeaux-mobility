@@ -71,7 +71,7 @@ Les formules sont implémentées et testées dans `src/metrics/formulas.js`
    est le nombre de **places libres** (le libellé de popup le dit déjà). Le bon découpage
    est `vélos = nbvelos`, `places libres = nbplaces`, capacité = somme des deux.
    **Corrigé dans la PR.**
-2. **Offre vs demande** : la « demande » est le nombre de carrefours à feux. C'est un
+2. **Offre vs demande** (retiré, remplacé par l'occupation pondérée τ̄ par commune) : la « demande » est le nombre de carrefours à feux. C'est un
    indicateur de densité routière, pas de demande de stationnement. Proposition :
    trafic moyen jour ouvrable (`mjo_val` des compteurs) ou occupation réelle τ̄.
 3. **Trafic vélo par zone** : somme de `comptage_5m` sur un instant T. Une photo de
@@ -158,7 +158,7 @@ graphiques temporels et les corrélations sérieuses.
 | Étape | Contenu | Risque |
 |---|---|---|
 | 1 (PR ouverte) | Streaming proxy, fraîcheur par niveau, Canvas, popups paresseuses, cache commune, split Recharts, module de formules testé, correction VCub | Faible |
-| 2 | Corriger offre/demande, KPI usager, infobulles « formule », tableau dynamique, cross-filtering par clic | Faible à moyen |
+| 2 (fait, même PR) | KPI usager avec formule, volet « Formule et sources » sur chaque graphique, tableaux dynamiques (parkings, VCub) triables avec recherche et export CSV, cross-filtering par clic sur une commune, « offre / demande » remplacé par l'occupation pondérée par commune | Faible à moyen |
 | 3 | Route `/api/stats/<domaine>` (agrégats serveur), chargement des couches à la demande, clustering | Moyen |
 | 4 | Historisation cron + graphiques temporels et corrélations | Moyen |
 | 5 | Tuiles vectorielles / MapLibre GL pour les référentiels lourds | Moyen à élevé |

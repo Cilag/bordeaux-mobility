@@ -3,7 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 // data: [{ commune, disponibles, libres, total }, ...] trié par total desc (max 15)
 // disponibles = Σ nbvelos, libres = Σ nbplaces (docks libres), total = disponibles + libres
 // Disponibilité D = disponibles / total (cf. src/metrics/formulas.js#disponibiliteVcub)
-export default function VcubOccupancyChart({ data }) {
+export default function VcubOccupancyChart({ data, onSelect }) {
   if (!data?.length) return <p className="state-msg">Aucune station VCub disponible.</p>
   const height = Math.max(280, data.length * 32 + 60)
   return (
@@ -27,8 +27,21 @@ export default function VcubOccupancyChart({ data }) {
           formatter={(v, name) => [v.toLocaleString('fr-FR'), name]}
         />
         <Legend iconType="square" wrapperStyle={{ fontSize: 11 }} />
-        <Bar dataKey="disponibles" name="Vélos disponibles" stackId="vcub" fill="#2C8C5C" />
-        <Bar dataKey="libres" name="Places libres" stackId="vcub" fill="#9CA3AF" radius={[0, 4, 4, 0]} />
+        {[
+          { key: 'disponibles', name: 'Vélos disponibles', fill: '#2C8C5C' },
+          { key: 'libres', name: 'Places libres', fill: '#9CA3AF', radius: [0, 4, 4, 0] },
+        ].map((s) => (
+          <Bar
+            key={s.key}
+            dataKey={s.key}
+            name={s.name}
+            stackId="vcub"
+            fill={s.fill}
+            radius={s.radius}
+            cursor={onSelect ? 'pointer' : undefined}
+            onClick={onSelect ? (d) => onSelect(d?.payload?.commune ?? d?.commune) : undefined}
+          />
+        ))}
       </BarChart>
     </ResponsiveContainer>
   )

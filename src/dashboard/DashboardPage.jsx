@@ -1,9 +1,7 @@
-import { useMemo, lazy, Suspense } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMemo, useCallback, lazy, Suspense } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import { DOMAINES } from '../datasets/schema'
 import { entriesForDomaine } from '../datasets/registry'
-import { loadDataset } from '../datasets/loadDataset'
 import { DashboardProvider, useDashboard } from './DashboardContext'
 import { useDatasets } from './useDatasets'
 import { useContours } from './useContours'
@@ -13,7 +11,10 @@ import { datasetDate, oldestDate } from './freshness'
 import TopBar from './TopBar'
 import FilterRail from './FilterRail'
 import KpiRow from './KpiRow'
-import { tauxOccupation } from '../metrics/formulas'
+import {
+  parkingRows as toParkingRows, vcubRows as toVcubRows, occupationParCommune,
+  syntheseParkings, syntheseVcub, evenementsEnCours,
+} from '../metrics/indicators'
 import DashboardMap from './DashboardMap'
 import LayerLegend from './LayerLegend'
 import Timeline from './Timeline'
@@ -25,24 +26,17 @@ const ChartGrid = lazy(() => import('./ChartGrid'))
 
 const TIMELINE_MIN = 2012
 const TIMELINE_MAX = 2026
+const NO_FEATURES = []
+const ETAT_VCUB = { ok: 'Disponible', vide: 'Vide', pleine: 'Pleine', 'hors-service': 'Hors service' }
+const TENSION_LABELS = { fluide: 'Fluide', tendu: 'Tendu', sature: 'Saturé', inconnu: 'Inconnu' }
+const fmtInt = (v) => (v == null ? '—' : Math.round(v).toLocaleString('fr-FR'))
+const fmtPct = (v) => (v == null ? '—' : `${v.toFixed(0)} %`)
 
 function DashboardInner({ domaine }) {
-  const { state } = useDashboard()
+  const { state, dispatch } = useDashboard()
   const entries = useMemo(() => entriesForDomaine(domaine), [domaine])
   const datasetStates = useDatasets(entries)
   const { zoneNames, resolver: zoneResolver } = useContours()
-  // Carrefours à feux chargés de façon autonome — sert de proxy de "demande"
-  // dans le diagramme offre/demande, et reste disponible quand on est sur
-  // le domaine Stationnement (où carrefours-feux n'appartient pas).
-  // Carrefours à feux : chargé via useQuery indépendamment du domaine actif.
-  // Sert de proxy de « demande » dans le diagramme offre/demande stationnement.
-  // La queryKey est la même que celle qui sortirait de useDatasets côté mobilité,
-  // donc dedup automatique si les deux usages coexistent.
-  const carrefoursQuery = useQuery({
-    queryKey: ['dataset', 'carrefours-feux'],
-    queryFn: ({ signal }) => loadDataset({ id: 'carrefours-feux', source: { type: 'datahub-geojson', datahubId: 'PC_CARF_P' } }, { signal }),
-  })
-  const carrefoursFeatures = useMemo(() => carrefoursQuery.data?.features ?? [], [carrefoursQuery.data])
 
   // Étape 1 : filtres dataset (catégorie + mode + temporel).
   const activeEntries = useMemo(
@@ -96,16 +90,6 @@ function DashboardInner({ domaine }) {
     const features = activeLayers.reduce((n, l) => n + l.features.length, 0)
     return { loaded, errored, features, total: entries.length, visible: activeLayers.length }
   }, [datasetStates, activeLayers, entries.length])
-
-  const kpis = useMemo(() => {
-    const items = [
-      { label: 'Jeux affichés', value: `${stats.visible} / ${stats.total}` },
-      { label: 'Features cartographiées', value: stats.features.toLocaleString('fr-FR') },
-      { label: 'Sources chargées', value: `${stats.loaded} / ${stats.total}` },
-    ]
-    if (stats.errored > 0) items.push({ label: 'Sources en erreur', value: stats.errored })
-    return items
-  }, [stats])
 
   // Répartition par mode (pour le diagramme circulaire).
   const modeDistribution = useMemo(() => {
@@ -237,36 +221,6 @@ function DashboardInner({ domaine }) {
       .sort((a, b) => a.an - b.an)
   }, [activeLayers])
 
-  // Offre vs demande stationnement par commune.
-  // Offre = somme np_total des parkings hors voirie ; Demande proxy = nombre de carrefours à feux.
-  const supplyDemand = useMemo(() => {
-    const parkings = activeLayers.find((l) => l.id === 'parkings-hors-voirie')
-    if (!parkings || !carrefoursFeatures.length || !zoneNames.length) return []
-    const offre = {}
-    parkings.features.forEach((f) => {
-      const c = zoneResolver(f)
-      if (!c) return
-      offre[c] = (offre[c] || 0) + (Number(f.properties?.np_total) || 0)
-    })
-    const demande = {}
-    carrefoursFeatures.forEach((f) => {
-      const c = zoneResolver(f)
-      if (!c) return
-      demande[c] = (demande[c] || 0) + 1
-    })
-    const all = new Set([...Object.keys(offre), ...Object.keys(demande)])
-    return Array.from(all)
-      .map((c) => ({
-        commune: c,
-        offre: offre[c] || 0,
-        demande: demande[c] || 0,
-        ratio: demande[c] ? (offre[c] || 0) / demande[c] : 0,
-      }))
-      .filter((d) => d.offre > 0 && d.demande > 0)
-      .sort((a, b) => b.ratio - a.ratio)
-      .slice(0, 15)
-  }, [activeLayers, carrefoursFeatures, zoneResolver, zoneNames.length])
-
   // Features par commune (top 12) — point-dans-polygone sur les contours.
   const featuresByZone = useMemo(() => {
     if (!zoneNames.length) return []
@@ -283,24 +237,24 @@ function DashboardInner({ domaine }) {
       .slice(0, 12)
   }, [activeLayers, zoneResolver, zoneNames.length])
 
-  // Occupation temps réel des parkings (libres / total depuis ST_PARK_P)
-  const parkingOccupancy = useMemo(() => {
-    const layer = activeLayers.find((l) => l.id === 'parkings-hors-voirie')
-    if (!layer || !layer.features.length) return []
-    return layer.features
-      .map((f) => {
-        const p = f.properties || {}
-        const total = Number(p.total) || 0
-        const libres = Number(p.libres) || 0
-        const nom = p.nom || p.ident || '—'
-        const taux = tauxOccupation(total, libres)
-        if (taux == null) return null
-        return { nom, libres, total, occupancy: +taux.toFixed(1) }
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.occupancy - a.occupancy)
-      .slice(0, 20)
-  }, [activeLayers])
+  // Lignes parkings et stations VCub (base des KPI, graphiques et tableaux).
+  const layerFeatures = (id) => activeLayers.find((l) => l.id === id)?.features ?? NO_FEATURES
+  const parkingFeatures = layerFeatures('parkings-hors-voirie')
+  const vcubFeatures = layerFeatures('vcub-stations')
+  const evenementFeatures = layerFeatures('evenements-circulation')
+  const parkings = useMemo(() => toParkingRows(parkingFeatures, zoneResolver), [parkingFeatures, zoneResolver])
+  const stationsVcub = useMemo(() => toVcubRows(vcubFeatures, zoneResolver), [vcubFeatures, zoneResolver])
+  const occupationCommunes = useMemo(() => occupationParCommune(parkings).slice(0, 15), [parkings])
+  const synthParkings = useMemo(() => syntheseParkings(parkings), [parkings])
+  const synthVcub = useMemo(() => syntheseVcub(stationsVcub), [stationsVcub])
+  const nbEvenements = useMemo(() => evenementsEnCours(evenementFeatures), [evenementFeatures])
+
+  // Top 20 des parkings les plus occupés (taux connu).
+  const parkingOccupancy = useMemo(() => parkings
+    .filter((r) => r.taux != null)
+    .map((r) => ({ nom: r.nom, libres: r.libres, total: r.capacite, occupancy: r.taux }))
+    .sort((a, b) => b.occupancy - a.occupancy)
+    .slice(0, 20), [parkings])
 
   // Trafic vélo en temps réel par zone (comptage_5m depuis PC_CAPTV_P)
   const bikeTrafficByZone = useMemo(() => {
@@ -320,28 +274,63 @@ function DashboardInner({ domaine }) {
       .slice(0, 15)
   }, [activeLayers, zoneResolver, zoneNames.length])
 
-  // VCub : vélos disponibles vs docks occupés par commune
+  // KPI orientés usager : ce qu'on cherche en déplacement, avec la formule
+  // affichée sous chaque valeur. L'état des sources reste en dernier.
+  const kpis = useMemo(() => {
+    const items = []
+    if (domaine === 'stationnement') {
+      items.push(
+        {
+          label: 'Occupation des parkings',
+          value: fmtPct(synthParkings.taux),
+          tone: synthParkings.n ? synthParkings.tension : undefined,
+          formula: `Σ(C − L) / ΣC sur ${synthParkings.n} parkings`,
+        },
+        { label: 'Places libres en ouvrage', value: fmtInt(synthParkings.libres), formula: `sur ${fmtInt(synthParkings.capacite)} places` },
+        {
+          label: 'Parkings saturés',
+          value: synthParkings.n ? `${synthParkings.satures} / ${synthParkings.n}` : '—',
+          tone: synthParkings.satures > 0 ? 'sature' : undefined,
+          formula: 'taux ≥ 90 %',
+        },
+      )
+    } else {
+      items.push(
+        { label: 'Vélos VCub disponibles', value: fmtInt(synthVcub.velos), formula: `${fmtInt(synthVcub.placesLibres)} places libres pour les rendre` },
+        { label: 'Disponibilité VCub', value: fmtPct(synthVcub.dispo), formula: 'ΣV / Σ(V + P)' },
+        {
+          label: 'Stations vides ou pleines',
+          value: synthVcub.n ? `${synthVcub.critiques} / ${synthVcub.n}` : '—',
+          tone: synthVcub.desequilibre == null ? undefined : synthVcub.desequilibre >= 30 ? 'sature' : synthVcub.desequilibre >= 15 ? 'tendu' : 'fluide',
+          formula: synthVcub.desequilibre == null ? 'V = 0 ou P = 0' : `${synthVcub.desequilibre.toFixed(0)} % du réseau (V = 0 ou P = 0)`,
+        },
+        { label: 'Événements de circulation en cours', value: fmtInt(nbEvenements), formula: 'début ≤ maintenant ≤ fin' },
+      )
+    }
+    items.push({
+      label: 'Sources chargées',
+      value: `${stats.loaded} / ${stats.total}`,
+      tone: stats.errored > 0 ? 'tendu' : undefined,
+      formula: stats.errored > 0 ? `${stats.errored} en erreur` : `${stats.features.toLocaleString('fr-FR')} objets sur la carte`,
+    })
+    return items
+  }, [domaine, synthParkings, synthVcub, nbEvenements, stats])
+
+  // VCub par commune : vélos disponibles vs places libres.
   const vcubByCommune = useMemo(() => {
-    const layer = activeLayers.find((l) => l.id === 'vcub-stations')
-    if (!layer || !layer.features.length) return []
     const acc = {}
-    layer.features.forEach((f) => {
-      const p = f.properties || {}
-      const commune = p.commune || zoneResolver(f)
-      if (!commune) return
-      const nbvelos = Number(p.nbvelos) || 0
-      const nbplaces = Number(p.nbplaces) || 0
-      // nbplaces = places (docks) LIBRES, pas la capacité : capacité = vélos + places libres.
-      if (!acc[commune]) acc[commune] = { commune, disponibles: 0, libres: 0, total: 0 }
-      acc[commune].disponibles += Math.max(0, nbvelos)
-      acc[commune].libres += Math.max(0, nbplaces)
-      acc[commune].total += Math.max(0, nbvelos) + Math.max(0, nbplaces)
+    stationsVcub.forEach((r) => {
+      if (r.commune === '—') return
+      if (!acc[r.commune]) acc[r.commune] = { commune: r.commune, disponibles: 0, libres: 0, total: 0 }
+      acc[r.commune].disponibles += r.velos
+      acc[r.commune].libres += r.placesLibres
+      acc[r.commune].total += r.capacite
     })
     return Object.values(acc)
       .filter((d) => d.total > 0)
       .sort((a, b) => b.total - a.total)
       .slice(0, 15)
-  }, [activeLayers, zoneResolver])
+  }, [stationsVcub])
 
   const oldest = useMemo(
     () => oldestDate(activeLayers.map((l) => datasetDate(l.entry, l.dataset))),
@@ -361,131 +350,216 @@ function DashboardInner({ domaine }) {
 
   const charts = useMemo(() => {
     const out = []
-    // Diagrammes d'usage par mode — disponibles côté mobilité.
+    const st = (data) => (data.length === 0 ? 'vide' : 'pret')
     if (domaine === 'mobilite') {
       out.push({
-        key: 'irve-par-commune',
-        title: '⚡ Bornes IRVE par commune (gestion électromobilité)',
-        status: irveByCommune.length === 0 ? 'vide' : 'pret',
-        date: dateOf('irve-bornes') || dateOf('irve-stations'),
-        type: 'horizontal-bar',
-        data: irveByCommune,
-        props: { labelKey: 'commune', valueKey: 'count', color: '#7C5DC3', valueLabel: 'Bornes' },
-      })
-      out.push({
-        key: 'bus-km-par-commune',
-        title: '🚌 Km de couloirs de bus par commune',
-        status: busKmByCommune.length === 0 ? 'vide' : 'pret',
-        date: dateOf('couloirs-bus'),
-        type: 'horizontal-bar',
-        data: busKmByCommune,
-        props: {
-          labelKey: 'commune', valueKey: 'km', color: '#1E3A5F', valueLabel: 'km',
-          formatter: (v) => `${v.toFixed(1)} km`,
-        },
-      })
-      out.push({
-        key: 'amenagements-par-annee',
-        title: '🚲 Évolution des aménagements cyclables par année',
-        status: cyclingByYear.length === 0 ? 'vide' : 'pret',
-        date: dateOf('amenagements-cyclables'),
-        type: 'cycling-by-year',
-        data: cyclingByYear,
-      })
-      out.push({
-        key: 'amenagements-km-par-commune',
-        title: '🚲 Km d\'aménagements cyclables par commune',
-        status: cyclingKmByCommune.length === 0 ? 'vide' : 'pret',
-        date: dateOf('amenagements-cyclables'),
-        type: 'horizontal-bar',
-        data: cyclingKmByCommune,
-        props: {
-          labelKey: 'commune', valueKey: 'km', color: '#2C8C5C', valueLabel: 'km',
-          formatter: (v) => `${v.toFixed(1)} km`,
-        },
+        key: 'vcub-par-commune',
+        title: '🚲 VCub — vélos disponibles par commune',
+        status: st(vcubByCommune),
+        date: dateOf('vcub-stations'),
+        type: 'vcub-occupancy',
+        data: vcubByCommune,
+        byCommune: true,
+        formula: 'Par commune : V = Σ nbvelos (vélos disponibles), P = Σ nbplaces (places libres). Disponibilité D = V / (V + P). Relevé temps réel, rafraîchi toutes les 60 s.',
+        sources: 'Stations VCub (CI_VCUB_P)',
       })
       out.push({
         key: 'velo-traffic-par-zone',
         title: '🚲 Trafic vélo en temps réel par zone (capteurs 5 min)',
-        status: bikeTrafficByZone.length === 0 ? 'vide' : 'pret',
+        status: st(bikeTrafficByZone),
         date: dateOf('capteurs-velo'),
         type: 'velo-traffic-par-zone',
         data: bikeTrafficByZone,
+        formula: 'n = Σ comptage_5m des capteurs de la zone. Photo instantanée sur 5 minutes : à lire comme une tendance, pas comme un débit journalier.',
+        sources: 'Capteurs de trafic vélo (PC_CAPTV_P)',
       })
       out.push({
-        key: 'vcub-par-commune',
-        title: '🚲 VCub — vélos disponibles par commune',
-        status: vcubByCommune.length === 0 ? 'vide' : 'pret',
+        key: 'irve-par-commune',
+        title: '⚡ Bornes de recharge par commune',
+        status: st(irveByCommune),
+        date: dateOf('irve-bornes') || dateOf('irve-stations'),
+        type: 'horizontal-bar',
+        data: irveByCommune,
+        byCommune: true,
+        props: { labelKey: 'commune', valueKey: 'count', color: '#7C5DC3', valueLabel: 'Bornes' },
+        formula: 'n = points de charge + stations rattachés à la commune (point dans le contour communal).',
+        sources: 'Bornes IRVE (ST_IRVE_PDC_P), stations IRVE (ST_IRVE_STA_P), contours des communes (FV_COMMU_S)',
+      })
+      out.push({
+        key: 'bus-km-par-commune',
+        title: '🚌 Km de couloirs de bus par commune',
+        status: st(busKmByCommune),
+        date: dateOf('couloirs-bus'),
+        type: 'horizontal-bar',
+        data: busKmByCommune,
+        byCommune: true,
+        props: {
+          labelKey: 'commune', valueKey: 'km', color: '#1E3A5F', valueLabel: 'km',
+          formatter: (v) => `${v.toFixed(1)} km`,
+        },
+        formula: 'L = Σ longueurs des tronçons (distance haversine entre sommets, en km), rattachés à la commune par leur centroïde.',
+        sources: 'Couloirs de bus (SV_COULOIR_L)',
+      })
+      out.push({
+        key: 'amenagements-km-par-commune',
+        title: '🚲 Km d\'aménagements cyclables par commune',
+        status: st(cyclingKmByCommune),
+        date: dateOf('amenagements-cyclables'),
+        type: 'horizontal-bar',
+        data: cyclingKmByCommune,
+        byCommune: true,
+        props: {
+          labelKey: 'commune', valueKey: 'km', color: '#2C8C5C', valueLabel: 'km',
+          formatter: (v) => `${v.toFixed(1)} km`,
+        },
+        formula: 'L = Σ longueurs des tronçons cyclables (haversine, km) par commune.',
+        sources: 'Aménagements cyclables (FV_TRVEL_L)',
+      })
+      out.push({
+        key: 'amenagements-par-annee',
+        title: '🚲 Évolution des aménagements cyclables par année',
+        status: st(cyclingByYear),
+        date: dateOf('amenagements-cyclables'),
+        type: 'cycling-by-year',
+        data: cyclingByYear,
+        formula: 'n(a) = nombre de tronçons dont le champ annee vaut a (1990–2030).',
+        sources: 'Aménagements cyclables (FV_TRVEL_L)',
+      })
+      out.push({
+        key: 'table-vcub',
+        title: '📋 Stations VCub',
+        status: st(stationsVcub),
         date: dateOf('vcub-stations'),
-        type: 'vcub-occupancy',
-        data: vcubByCommune,
+        type: 'table',
+        wide: true,
+        data: stationsVcub,
+        formula: 'D = V / (V + P). État : vide si V = 0, pleine si P = 0. Cliquer une commune filtre tout le tableau de bord.',
+        sources: 'Stations VCub (CI_VCUB_P)',
+        props: {
+          filename: 'stations-vcub.csv',
+          defaultSort: { key: 'dispo', dir: 'asc' },
+          columns: [
+            { key: 'nom', label: 'Station' },
+            { key: 'commune', label: 'Commune', zone: true },
+            { key: 'velos', label: 'Vélos', align: 'right' },
+            { key: 'placesLibres', label: 'Places libres', align: 'right' },
+            { key: 'dispo', label: 'Disponibilité', align: 'right', format: (v) => fmtPct(v) },
+            { key: 'etat', label: 'État', format: (v) => ETAT_VCUB[v] ?? v },
+          ],
+        },
       })
     }
     if (domaine === 'stationnement') {
       out.push({
+        key: 'occupation-par-commune',
+        title: '🅿️ Occupation des parkings par commune',
+        status: st(occupationCommunes),
+        date: dateOf('parkings-hors-voirie'),
+        type: 'parking-occupancy',
+        data: occupationCommunes,
+        byCommune: true,
+        props: { labelKey: 'commune' },
+        formula: 'τ̄ = Σ(C − L) / ΣC, pondéré par la capacité (C = places, L = places libres). Vert < 70 % ≤ orange < 90 % ≤ rouge.',
+        sources: 'Parkings hors voirie (ST_PARK_P), temps réel',
+      })
+      out.push({
+        key: 'parking-occupancy',
+        title: '🅿️ Parkings les plus occupés en ce moment',
+        status: st(parkingOccupancy),
+        date: dateOf('parkings-hors-voirie'),
+        type: 'parking-occupancy',
+        data: parkingOccupancy,
+        formula: 'τ = (C − L) / C par parking. Lignes pointillées : seuils 70 % (tendu) et 90 % (saturé).',
+        sources: 'Parkings hors voirie (ST_PARK_P), temps réel',
+      })
+      out.push({
         key: 'capacite-par-commune',
         title: '🅿️ Capacité de stationnement par commune (top 15)',
-        status: parkingCapacityByCommune.length === 0 ? 'vide' : 'pret',
+        status: st(parkingCapacityByCommune),
         date: dateOf('parkings-hors-voirie'),
         type: 'capacite-par-commune',
         data: parkingCapacityByCommune,
+        byCommune: true,
+        formula: 'Places voitures = np_total − np_pmr − np_2rmot − np_veltot ; les autres séries sont les champs correspondants, sommés par commune.',
+        sources: 'Parkings hors voirie (ST_PARK_P)',
       })
       out.push({
         key: 'top-parkings',
-        title: '🅿️ Top parkings par capacité',
-        status: topParkings.length === 0 ? 'vide' : 'pret',
+        title: '🅿️ Plus grands parkings',
+        status: st(topParkings),
         date: dateOf('parkings-hors-voirie'),
         type: 'horizontal-bar',
         data: topParkings,
         props: {
           labelKey: 'nom', valueKey: 'capacity', color: '#B5651D', valueLabel: 'places',
         },
+        formula: 'Capacité = np_total (places déclarées).',
+        sources: 'Parkings hors voirie (ST_PARK_P)',
       })
       out.push({
-        key: 'offre-demande',
-        title: '⚖️ Offre vs demande de stationnement par commune',
-        status: supplyDemand.length === 0 ? 'vide' : 'pret',
+        key: 'table-parkings',
+        title: '📋 Parkings en temps réel',
+        status: st(parkings),
         date: dateOf('parkings-hors-voirie'),
-        type: 'supply-demand',
-        data: supplyDemand,
-      })
-      out.push({
-        key: 'parking-occupancy',
-        title: '🅿️ Taux d\'occupation des parkings en temps réel',
-        status: parkingOccupancy.length === 0 ? 'vide' : 'pret',
-        date: dateOf('parkings-hors-voirie'),
-        type: 'parking-occupancy',
-        data: parkingOccupancy,
+        type: 'table',
+        wide: true,
+        data: parkings,
+        formula: 'τ = (C − L) / C. Cliquer une commune filtre tout le tableau de bord.',
+        sources: 'Parkings hors voirie (ST_PARK_P)',
+        props: {
+          filename: 'parkings-temps-reel.csv',
+          defaultSort: { key: 'taux', dir: 'desc' },
+          columns: [
+            { key: 'nom', label: 'Parking' },
+            { key: 'commune', label: 'Commune', zone: true },
+            { key: 'libres', label: 'Places libres', align: 'right' },
+            { key: 'capacite', label: 'Capacité', align: 'right' },
+            { key: 'taux', label: 'Occupation', align: 'right', format: (v) => fmtPct(v) },
+            { key: 'tension', label: 'Tension', format: (v) => <span className={`tension tension-${v}`}>{TENSION_LABELS[v] ?? v}</span> },
+          ],
+        },
       })
     }
     out.push({
       key: 'features-par-commune',
-      title: domaine === 'stationnement'
-        ? 'Places de stationnement par commune (top 12)'
-        : 'Features par commune (top 12)',
-      status: featuresByZone.length === 0 ? 'vide' : 'pret',
+      title: 'Objets recensés par commune, tous jeux confondus (top 12)',
+      status: st(featuresByZone),
       date: oldest,
       type: 'features-par-zone',
       data: featuresByZone,
+      byCommune: true,
+      formula: 'n = nombre d\'objets (points, lignes, zones) rattachés à la commune par leur centroïde. Unités mélangées : indicateur d\'inventaire, pas de service.',
+      sources: 'Tous les jeux affichés + contours des communes (FV_COMMU_S)',
     })
     out.push({
       key: 'mode-distribution',
-      title: 'Couverture infrastructure par mode de transport',
-      status: modeDistribution.length === 0 ? 'vide' : 'pret',
+      title: 'Objets recensés par mode de transport',
+      status: st(modeDistribution),
       date: oldest,
       type: 'mode-distribution',
       data: modeDistribution,
+      formula: 'Chaque jeu répartit ses objets à parts égales entre les modes qu\'il déclare (registre). Indicateur d\'inventaire.',
+      sources: 'Tous les jeux affichés',
     })
     out.push({
       key: 'top-datasets',
       title: 'Jeux de données par volume (top 10)',
-      status: topDatasets.length === 0 ? 'vide' : 'pret',
+      status: st(topDatasets),
       date: oldest,
       type: 'features-par-jeu',
       data: topDatasets,
+      formula: 'n = nombre d\'objets du jeu après filtres.',
+      sources: 'Tous les jeux affichés',
     })
     return out
-  }, [domaine, irveByCommune, busKmByCommune, cyclingByYear, cyclingKmByCommune, parkingCapacityByCommune, topParkings, supplyDemand, featuresByZone, modeDistribution, topDatasets, oldest, dateOf, parkingOccupancy, bikeTrafficByZone, vcubByCommune])
+  }, [domaine, irveByCommune, busKmByCommune, cyclingByYear, cyclingKmByCommune, parkingCapacityByCommune, topParkings, featuresByZone, modeDistribution, topDatasets, oldest, dateOf, parkingOccupancy, bikeTrafficByZone, vcubByCommune, stationsVcub, occupationCommunes, parkings])
+
+  // Cross-filtering : un clic sur une commune filtre la carte, les KPI et les
+  // graphiques ; un second clic sur la même commune retire le filtre.
+  const selectZone = useCallback((commune) => {
+    if (!commune) return
+    dispatch({ type: 'SET_ZONE', value: state.filters.zone === commune ? null : commune })
+  }, [dispatch, state.filters.zone])
 
   const empty = entries.length === 0
 
@@ -511,9 +585,15 @@ function DashboardInner({ domaine }) {
           ? <p className="state-msg">Aucun indicateur disponible.</p>
           : (
             <>
+              {state.filters.zone && (
+                <div className="zone-banner" role="status">
+                  Filtré sur <strong>{state.filters.zone}</strong>
+                  <button type="button" onClick={() => dispatch({ type: 'SET_ZONE', value: null })}>Tout afficher</button>
+                </div>
+              )}
               <KpiRow kpis={kpis} />
               <Suspense fallback={<p className="state-msg">Chargement des graphiques…</p>}>
-                <ChartGrid charts={charts} />
+                <ChartGrid charts={charts} onSelectZone={selectZone} />
               </Suspense>
             </>
           )}

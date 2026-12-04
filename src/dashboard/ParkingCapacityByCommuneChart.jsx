@@ -8,7 +8,7 @@ const SERIES = [
   { key: 'velo',     label: 'Places vélo',        color: '#2C8C5C' },
 ]
 
-export default function ParkingCapacityByCommuneChart({ data }) {
+export default function ParkingCapacityByCommuneChart({ data, onSelect }) {
   if (!data.length) return <p className="state-msg">Aucune capacité de stationnement rattachable à une commune.</p>
   const height = Math.max(280, data.length * 32 + 60)
   return (
@@ -30,7 +30,14 @@ export default function ParkingCapacityByCommuneChart({ data }) {
           return s ? s.label : v
         }} />
         {SERIES.map((s) => (
-          <Bar key={s.key} dataKey={s.key} stackId="cap" fill={s.color} />
+          <Bar
+            key={s.key}
+            dataKey={s.key}
+            stackId="cap"
+            fill={s.color}
+            cursor={onSelect ? 'pointer' : undefined}
+            onClick={onSelect ? (d) => onSelect(d?.payload?.commune ?? d?.commune) : undefined}
+          />
         ))}
       </BarChart>
     </ResponsiveContainer>
