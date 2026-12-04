@@ -134,3 +134,74 @@ export function evenementsEnCours(features, now = new Date(), { start = 'date_de
   }
   return count
 }
+
+// Agrège plusieurs jeux par commune en une ligne d'indicateurs.
+// layers : { [id]: features[] } ; areas : { commune: km² }
+// mesures : [{ key, layer, value?: (feature) => number }] — value par défaut = 1 (comptage).
+// Chaque ligne reçoit aussi `surface` et, pour chaque mesure, `${key}Km2` = valeur / surface.
+export function statsParCommune(layers, resolveCommune, areas, mesures) {
+  const rows = new Map()
+  const row = (c) => {
+    if (!rows.has(c)) {
+      const r = { commune: c, surface: areas[c] ?? null }
+      for (const m of mesures) r[m.key] = 0
+      rows.set(c, r)
+    }
+    return rows.get(c)
+  }
+  Object.keys(areas).forEach(row)
+  for (const m of mesures) {
+    for (const f of layers[m.layer] ?? []) {
+      const c = resolveCommune(f)
+      if (!c) continue
+      const v = m.value ? m.value(f) : 1
+      if (Number.isFinite(v)) row(c)[m.key] += v
+    }
+  }
+  return [...rows.values()].map((r) => {
+    const out = { ...r }
+    for (const m of mesures) {
+      out[m.key] = +out[m.key].toFixed(m.decimals ?? 0)
+      out[`${m.key}Km2`] = r.surface ? +(r[m.key] / r.surface).toFixed(2) : null
+    }
+    if (out.surface != null) out.surface = +out.surface.toFixed(1)
+    return out
+  })
+}
+
+// Répartition d'un champ catégoriel : [{ name, value }] (ordre de `ordre` si fourni).
+export function repartition(rows, key, ordre = null) {
+  const acc = {}
+  for (const r of rows) acc[r[key]] = (acc[r[key]] || 0) + 1
+  const names = ordre ?? Object.keys(acc)
+  return names.filter((k) => acc[k]).map((k) => ({ name: k, value: acc[k] }))
+}
+
+// Événements de circulation : une ligne par événement, avec un statut.
+export function evenementRows(features, resolveCommune = () => null, now = new Date()) {
+  const t = now.getTime()
+  const d = (v) => {
+    if (!v) return null
+    const x = new Date(String(v).split('#')[0])
+    return isNaN(x.getTime()) ? null : x
+  }
+  const txt = (v) => (Array.isArray(v) ? v.join(', ') : v ?? '—')
+  return (features ?? []).map((f) => {
+    const p = f?.properties || {}
+    const debut = d(p.date_debut)
+    const fin = d(p.date_fin)
+    let statut = 'en cours'
+    if (debut && debut.getTime() > t) statut = 'à venir'
+    else if (fin && fin.getTime() < t) statut = 'terminé'
+    return {
+      libelle: p.libelle || p.nom || '—',
+      type: txt(p.type),
+      motif: txt(p.description),
+      commune: resolveCommune(f) ?? '—',
+      debut: debut ? debut.toISOString().slice(0, 10) : null,
+      fin: fin ? fin.toISOString().slice(0, 10) : null,
+      dureeJours: debut && fin ? Math.round((fin - debut) / 86400000) : null,
+      statut,
+    }
+  })
+}

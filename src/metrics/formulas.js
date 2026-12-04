@@ -131,3 +131,44 @@ export function normaliser(valeurs) {
   const max = Math.max(...ok)
   return vs.map((v) => (v == null ? null : max === min ? 100 : ((v - min) / (max - min)) * 100))
 }
+
+// Régression linéaire par moindres carrés : y = a·x + b
+// a = Σ(xᵢ − x̄)(yᵢ − ȳ) / Σ(xᵢ − x̄)²,  b = ȳ − a·x̄,  R² = r²
+// Renvoie null sous 2 paires valides ou si x est constant.
+export function regressionLineaire(xs, ys) {
+  const pairs = []
+  const n0 = Math.min(xs.length, ys.length)
+  for (let i = 0; i < n0; i++) {
+    const x = num(xs[i])
+    const y = num(ys[i])
+    if (x != null && y != null) pairs.push([x, y])
+  }
+  const n = pairs.length
+  if (n < 2) return null
+  const mx = pairs.reduce((s, [x]) => s + x, 0) / n
+  const my = pairs.reduce((s, [, y]) => s + y, 0) / n
+  let sxy = 0
+  let sxx = 0
+  for (const [x, y] of pairs) {
+    sxy += (x - mx) * (y - my)
+    sxx += (x - mx) ** 2
+  }
+  if (sxx === 0) return null
+  const a = sxy / sxx
+  const r = pearson(pairs.map((p) => p[0]), pairs.map((p) => p[1]))
+  return { a, b: my - a * mx, r2: r == null ? null : r * r, n }
+}
+
+// Histogramme : nombre de valeurs dans chaque intervalle [bornes[i], bornes[i+1][
+// (le dernier intervalle inclut sa borne haute).
+export function histogramme(valeurs, bornes, format = (lo, hi) => `${lo}–${hi}`) {
+  const bins = bornes.slice(0, -1).map((lo, i) => ({ bin: format(lo, bornes[i + 1]), lo, hi: bornes[i + 1], count: 0 }))
+  for (const v0 of valeurs) {
+    const v = num(v0)
+    if (v == null) continue
+    const last = bins.length - 1
+    const i = bins.findIndex((b, k) => v >= b.lo && (v < b.hi || (k === last && v <= b.hi)))
+    if (i >= 0) bins[i].count++
+  }
+  return bins
+}

@@ -400,3 +400,16 @@
 @media (max-width: 480px) {
   .chart-grid { grid-template-columns: 1fr; }
 }
+
+/* ----------- Formules mathématiques (KaTeX) ----------- */
+.chart-math { padding: 0.25rem 0.75rem; border-bottom: 1px solid #eee; background: #fafbfc; overflow-x: auto; }
+.chart-math .katex-display { margin: 0.35rem 0; }
+.chart-math .katex { font-size: 1.02em; color: #1e3a5f; }
+.math-calc .katex { color: #5a6b7d; font-size: 0.92em; }
+.chart-vars { margin: 0.4rem 0; padding-left: 1.1rem; }
+.chart-vars li { margin: 0.15rem 0; }
+.formulas-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 0.75rem; }
+.formula-item { border: 1px solid #e5e9ee; border-radius: 8px; padding: 0.5rem 0.75rem; background: #fafbfc; overflow-x: auto; }
+.formula-item h4 { margin: 0 0 0.2rem; font-size: 0.85rem; color: #1e3a5f; }
+.formula-item .katex-display { margin: 0.3rem 0; }
+.formula-note { margin: 0.2rem 0 0; font-size: 0.75rem; color: #5a6b7d; }

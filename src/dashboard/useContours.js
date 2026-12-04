@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { loadDataset } from '../datasets/loadDataset'
 import { refreshFor } from '../datasets/refresh'
-import { makeZoneResolver, detectNameField, memoizeByFeature } from './geo'
+import { makeZoneResolver, detectNameField, memoizeByFeature, polygonAreaKm2 } from './geo'
 
 const CONTOURS_ENTRY = {
   id: 'contours-communes',
@@ -27,6 +27,17 @@ export function useContours() {
     return [...new Set(features.map((f) => f.properties?.[nameField]).filter(Boolean))].sort()
   }, [features, nameField])
 
+  // Surface de chaque commune (km²) — dénominateur des densités.
+  const areas = useMemo(() => {
+    const out = {}
+    if (!nameField) return out
+    for (const f of features) {
+      const name = f.properties?.[nameField]
+      if (name) out[name] = (out[name] || 0) + polygonAreaKm2(f.geometry)
+    }
+    return out
+  }, [features, nameField])
+
   const resolver = useMemo(() => {
     // Mémo par feature (cf. memoizeByFeature) : le même objet est résolu par le
     // filtre zone puis par une dizaine d'agrégations de graphiques.
@@ -44,6 +55,7 @@ export function useContours() {
   return {
     zones: features,
     zoneNames,
+    areas,
     nameField,
     resolver,
     isPending,

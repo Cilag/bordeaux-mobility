@@ -13,8 +13,9 @@ import FilterRail from './FilterRail'
 import KpiRow from './KpiRow'
 import {
   parkingRows as toParkingRows, vcubRows as toVcubRows, occupationParCommune,
-  syntheseParkings, syntheseVcub, evenementsEnCours,
+  syntheseParkings, syntheseVcub, evenementsEnCours, statsParCommune, repartition, evenementRows,
 } from '../metrics/indicators'
+import { pearson, regressionLineaire, histogramme } from '../metrics/formulas'
 import DashboardMap from './DashboardMap'
 import LayerLegend from './LayerLegend'
 import Timeline from './Timeline'
@@ -31,12 +32,16 @@ const ETAT_VCUB = { ok: 'Disponible', vide: 'Vide', pleine: 'Pleine', 'hors-serv
 const TENSION_LABELS = { fluide: 'Fluide', tendu: 'Tendu', sature: 'Saturé', inconnu: 'Inconnu' }
 const fmtInt = (v) => (v == null ? '—' : Math.round(v).toLocaleString('fr-FR'))
 const fmtPct = (v) => (v == null ? '—' : `${v.toFixed(0)} %`)
+const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('fr-FR') : '—')
+// Nombre au format LaTeX français : espace fine des milliers, virgule décimale.
+const texNum = (v, d = 0) => (v == null || !Number.isFinite(v) ? '?'
+  : v.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,').replace('.', '{,}'))
 
 function DashboardInner({ domaine }) {
   const { state, dispatch } = useDashboard()
   const entries = useMemo(() => entriesForDomaine(domaine), [domaine])
   const datasetStates = useDatasets(entries, state.filters.disabledIds)
-  const { zoneNames, resolver: zoneResolver } = useContours()
+  const { zoneNames, areas, resolver: zoneResolver } = useContours()
 
   // Étape 1 : filtres dataset (catégorie + mode + temporel).
   const activeEntries = useMemo(
@@ -351,12 +356,250 @@ function DashboardInner({ domaine }) {
     return (id) => cache[id] ?? null
   }, [entries, datasetStates])
 
+  // ---------- Croisements par commune, distributions, corrélations ----------
+  const featuresOf = (id) => activeLayers.find((l) => l.id === id)?.features ?? NO_FEATURES
+  const communeRows = useMemo(() => {
+    if (!Object.keys(areas).length) return []
+    if (domaine === 'mobilite') {
+      return statsParCommune({
+        arrets: featuresOf('arrets-tbm'),
+        cycl: featuresOf('amenagements-cyclables'),
+        vcub: featuresOf('vcub-stations'),
+        irve: featuresOf('irve-bornes'),
+        capt: featuresOf('capteurs-velo'),
+      }, zoneResolver, areas, [
+        { key: 'arrets', layer: 'arrets' },
+        { key: 'kmCyclables', layer: 'cycl', value: featureLengthKm, decimals: 1 },
+        { key: 'stationsVcub', layer: 'vcub' },
+        { key: 'velos', layer: 'vcub', value: (f) => Math.max(0, Number(f.properties?.nbvelos) || 0) },
+        { key: 'irve', layer: 'irve' },
+        { key: 'passagesVelo', layer: 'capt', value: (f) => Number(f.properties?.comptage_5m) || 0 },
+      ])
+    }
+    const rows = statsParCommune({
+      parkings: featuresOf('parkings-hors-voirie'),
+      pmr: featuresOf('places-pmr'),
+      arceaux: featuresOf('arceaux-velo'),
+      deuxRoues: featuresOf('emplacements-2roues'),
+      parcsVelo: featuresOf('parcs-velo'),
+    }, zoneResolver, areas, [
+      { key: 'parkings', layer: 'parkings' },
+      { key: 'capacite', layer: 'parkings', value: (f) => Number(f.properties?.total) || 0 },
+      { key: 'pmr', layer: 'pmr' },
+      { key: 'arceaux', layer: 'arceaux' },
+      { key: 'deuxRoues', layer: 'deuxRoues' },
+      { key: 'parcsVelo', layer: 'parcsVelo' },
+    ])
+    const occ = Object.fromEntries(occupationParCommune(parkings).map((r) => [r.commune, r.occupancy]))
+    return rows.map((r) => ({ ...r, taux: occ[r.commune] ?? null }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- featuresOf lit activeLayers
+  }, [domaine, activeLayers, areas, zoneResolver, parkings])
+
+  const correlation = useMemo(() => {
+    const pts = domaine === 'mobilite'
+      ? communeRows.filter((r) => r.kmCyclables > 0 && r.passagesVelo > 0)
+        .map((r) => ({ label: r.commune, x: r.kmCyclables, y: r.passagesVelo }))
+      : parkings.filter((r) => r.taux != null).map((r) => ({ label: r.nom, x: r.capacite, y: r.taux }))
+    const r = pearson(pts.map((p) => p.x), pts.map((p) => p.y))
+    const reg = regressionLineaire(pts.map((p) => p.x), pts.map((p) => p.y))
+    return { pts, r, reg }
+  }, [domaine, communeRows, parkings])
+
+  const vcubEtats = useMemo(() => repartition(stationsVcub, 'etat', ['ok', 'vide', 'pleine', 'hors-service']), [stationsVcub])
+  const vcubHisto = useMemo(() => histogramme(stationsVcub.map((r) => r.dispo), [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], (lo, hi) => `${lo}–${hi}`), [stationsVcub])
+  const parkingTensions = useMemo(() => repartition(parkings, 'tension', ['fluide', 'tendu', 'sature', 'inconnu']), [parkings])
+  const parkingHisto = useMemo(() => histogramme(parkings.map((r) => r.taux), [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], (lo, hi) => `${lo}–${hi}`), [parkings])
+  const evenements = useMemo(() => evenementRows(featuresOf('evenements-circulation'), zoneResolver),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- featuresOf lit activeLayers
+    [activeLayers, zoneResolver])
+
+  // Récapitulatif des formules avec les valeurs du moment.
+  const formulaItems = useMemo(() => {
+    const corr = correlation.r == null ? null
+      : String.raw`r = ${texNum(correlation.r, 2)} \quad R^2 = ${texNum(correlation.reg?.r2 ?? 0, 2)} \quad y = ${texNum(correlation.reg?.a ?? 0, 2)}\,x ${(correlation.reg?.b ?? 0) < 0 ? '-' : '+'} ${texNum(Math.abs(correlation.reg?.b ?? 0), 1)} \quad (n = ${correlation.pts.length})`
+    const pearsonTex = String.raw`r = \dfrac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sqrt{\sum_i (x_i - \bar x)^2 \, \sum_i (y_i - \bar y)^2}}`
+    const densiteTex = String.raw`\rho_c = \dfrac{n_c}{S_c}, \qquad S_c = \tfrac{1}{2} \left| \sum_{k} (x_k y_{k+1} - x_{k+1} y_k) \right|`
+    if (domaine === 'stationnement') {
+      const s = synthParkings
+      return [
+        {
+          titre: 'Taux d\'occupation pondéré',
+          tex: String.raw`\bar{\tau} = \dfrac{\sum_i (C_i - L_i)}{\sum_i C_i} \times 100`,
+          calc: s.n ? String.raw`\bar{\tau} = \dfrac{${texNum(s.capacite)} - ${texNum(s.libres)}}{${texNum(s.capacite)}} \times 100 = ${texNum(s.taux, 1)}\ \%` : null,
+          note: 'Pondéré par la capacité : un parking de 1 000 places pèse 10 fois plus qu\'un parking de 100.',
+        },
+        {
+          titre: 'Niveau de tension',
+          tex: String.raw`\text{tension}(\tau) = \begin{cases} \text{fluide} & \tau < 70 \\ \text{tendu} & 70 \le \tau < 90 \\ \text{saturé} & \tau \ge 90 \end{cases}`,
+          calc: s.n ? String.raw`${s.satures} \text{ parking(s) saturé(s) sur } ${s.n}` : null,
+        },
+        {
+          titre: 'Corrélation capacité ↔ occupation',
+          tex: pearsonTex,
+          calc: corr,
+          note: '|r| < 0,3 : lien faible · 0,3–0,7 : modéré · > 0,7 : fort. Une corrélation ne prouve pas une causalité.',
+        },
+        { titre: 'Densité par commune', tex: densiteTex, note: 'S_c : surface de la commune (km²) calculée sur son contour (formule du lacet en projection locale).' },
+      ]
+    }
+    const v = synthVcub
+    return [
+      {
+        titre: 'Disponibilité VCub',
+        tex: String.raw`D = \dfrac{\sum_s V_s}{\sum_s (V_s + P_s)} \times 100`,
+        calc: v.n ? String.raw`D = \dfrac{${texNum(v.velos)}}{${texNum(v.velos)} + ${texNum(v.placesLibres)}} \times 100 = ${texNum(v.dispo, 1)}\ \%` : null,
+      },
+      {
+        titre: 'Déséquilibre du réseau VCub',
+        tex: String.raw`I = \dfrac{\#\{\, s : V_s = 0 \ \lor\ P_s = 0 \,\}}{N} \times 100`,
+        calc: v.n ? String.raw`I = \dfrac{${v.critiques}}{${v.n}} \times 100 = ${texNum(v.desequilibre, 1)}\ \%` : null,
+        note: 'Part des stations où l\'on ne peut ni prendre (vide) ni rendre (pleine) un vélo.',
+      },
+      {
+        titre: 'Corrélation aménagements cyclables ↔ trafic vélo',
+        tex: pearsonTex,
+        calc: corr,
+        note: 'x : km d\'aménagements cyclables de la commune, y : passages vélo sur 5 min. |r| > 0,7 : lien fort.',
+      },
+      { titre: 'Densité par commune', tex: densiteTex, note: 'S_c : surface de la commune (km²) calculée sur son contour.' },
+      {
+        titre: 'Longueur d\'un tronçon (haversine)',
+        tex: String.raw`\ell = \sum_k 2R \arcsin \sqrt{\sin^2 \tfrac{\Delta\varphi_k}{2} + \cos\varphi_k \cos\varphi_{k+1} \sin^2 \tfrac{\Delta\lambda_k}{2}}`,
+        note: 'R = 6 371 km. Utilisée pour les km de couloirs de bus et d\'aménagements cyclables.',
+      },
+    ]
+  }, [domaine, synthParkings, synthVcub, correlation])
+
+  const extraCharts = useMemo(() => {
+    const st = (data) => (data.length === 0 ? 'vide' : 'pret')
+    const corrCard = (title, xLabel, yLabel, sources) => ({
+      key: 'correlation',
+      title,
+      status: correlation.pts.length < 3 ? 'vide' : 'pret',
+      type: 'scatter',
+      data: correlation.pts,
+      byCommune: domaine === 'mobilite',
+      tex: String.raw`y = a\,x + b, \quad a = \dfrac{\sum (x_i - \bar x)(y_i - \bar y)}{\sum (x_i - \bar x)^2}`,
+      calc: correlation.r == null ? null : String.raw`r = ${texNum(correlation.r, 2)}, \quad R^2 = ${texNum(correlation.reg?.r2 ?? 0, 2)}, \quad n = ${correlation.pts.length}`,
+      vars: [['r', 'coefficient de corrélation de Pearson (−1 à 1)'], ['R^2', 'part de la variance de y expliquée par x']],
+      sources,
+      props: { xLabel, yLabel },
+    })
+    const heat = { align: 'right', heat: true }
+    if (domaine === 'mobilite') {
+      return [
+        corrCard('📈 Aménagements cyclables vs trafic vélo par commune', 'km cyclables', 'passages / 5 min', 'Aménagements cyclables (FV_TRVEL_L), capteurs vélo (PC_CAPTV_P)'),
+        {
+          key: 'vcub-etats', title: '🚲 État des stations VCub', status: st(vcubEtats), type: 'donut', data: vcubEtats,
+          tex: String.raw`p_e = \dfrac{\#\{\, s : \text{état}(s) = e \,\}}{N} \times 100`,
+          vars: [['e', 'état : disponible, vide (V = 0), pleine (P = 0), hors service (V + P = 0)']],
+          sources: 'Stations VCub (CI_VCUB_P)',
+          props: { colors: { ok: '#2C8C5C', vide: '#DC2626', pleine: '#F59E0B', 'hors-service': '#9CA3AF' }, labels: ETAT_VCUB, unit: ' stations' },
+        },
+        {
+          key: 'vcub-histo', title: '🚲 Distribution de la disponibilité des stations', status: st(stationsVcub), type: 'histogram', data: vcubHisto,
+          tex: String.raw`h_k = \#\{\, s : D_s \in [\,10k,\ 10(k+1)\,[ \,\}`,
+          vars: [['D_s', 'disponibilité de la station s (%)']],
+          sources: 'Stations VCub (CI_VCUB_P)',
+          props: { unitLabel: 'stations', colorOf: (b) => (b.lo < 10 ? '#DC2626' : b.lo >= 90 ? '#F59E0B' : '#2C8C5C') },
+        },
+        {
+          key: 'table-communes', title: '📋 Indicateurs par commune (densités)', status: st(communeRows), type: 'table', wide: true, data: communeRows,
+          tex: String.raw`\rho_c = \dfrac{n_c}{S_c} \;\; [\text{par km}^2]`,
+          vars: [['n_c', 'quantité dans la commune c (arrêts, km, stations…)'], ['S_c', 'surface de la commune (km²)']],
+          formula: 'Colonnes colorées : plus la case est foncée, plus la densité est élevée (min–max de la colonne). Cliquer une commune filtre tout le tableau de bord.',
+          sources: 'Arrêts (SV_ARRET_P), aménagements cyclables (FV_TRVEL_L), VCub (CI_VCUB_P), IRVE (ST_IRVE_PDC_P), capteurs vélo (PC_CAPTV_P), contours (FV_COMMU_S)',
+          props: {
+            filename: 'indicateurs-communes-mobilite.csv',
+            defaultSort: { key: 'arretsKm2', dir: 'desc' },
+            columns: [
+              { key: 'commune', label: 'Commune', zone: true },
+              { key: 'surface', label: 'Surface (km²)', align: 'right' },
+              { key: 'arrets', label: 'Arrêts TC', align: 'right' },
+              { key: 'arretsKm2', label: 'Arrêts / km²', ...heat },
+              { key: 'kmCyclables', label: 'Km cyclables', align: 'right' },
+              { key: 'kmCyclablesKm2', label: 'Km cycl. / km²', ...heat },
+              { key: 'stationsVcub', label: 'Stations VCub', align: 'right' },
+              { key: 'velos', label: 'Vélos dispo', align: 'right' },
+              { key: 'irve', label: 'Bornes IRVE', align: 'right' },
+              { key: 'irveKm2', label: 'IRVE / km²', ...heat },
+              { key: 'passagesVelo', label: 'Passages vélo (5 min)', ...heat },
+            ],
+          },
+        },
+        {
+          key: 'table-evenements', title: '📋 Événements impactant la circulation', status: st(evenements), type: 'table', wide: true, data: evenements,
+          tex: String.raw`\text{en cours} \iff t_{\text{début}} \le t \le t_{\text{fin}}, \qquad \Delta t = t_{\text{fin}} - t_{\text{début}}`,
+          sources: 'Événements impactant la circulation (CI_EVENMT_P)',
+          props: {
+            filename: 'evenements-circulation.csv',
+            defaultSort: { key: 'debut', dir: 'desc' },
+            columns: [
+              { key: 'libelle', label: 'Événement' },
+              { key: 'commune', label: 'Commune', zone: true },
+              { key: 'type', label: 'Mesure' },
+              { key: 'motif', label: 'Motif' },
+              { key: 'debut', label: 'Début', format: fmtDate },
+              { key: 'fin', label: 'Fin', format: fmtDate },
+              { key: 'dureeJours', label: 'Durée (j)', align: 'right' },
+              { key: 'statut', label: 'Statut' },
+            ],
+          },
+        },
+      ]
+    }
+    return [
+      corrCard('📈 Capacité vs occupation des parkings', 'capacité (places)', 'occupation (%)', 'Parkings hors voirie (ST_PARK_P)'),
+      {
+        key: 'parking-tensions', title: '🅿️ Répartition des parkings par niveau de tension', status: st(parkingTensions), type: 'donut', data: parkingTensions,
+        tex: String.raw`p_k = \dfrac{\#\{\, i : \text{tension}(\tau_i) = k \,\}}{N} \times 100`,
+        vars: [['k', 'fluide (< 70 %), tendu (70–90 %), saturé (≥ 90 %)']],
+        sources: 'Parkings hors voirie (ST_PARK_P)',
+        props: { colors: { fluide: '#16A34A', tendu: '#F59E0B', sature: '#DC2626', inconnu: '#9CA3AF' }, labels: TENSION_LABELS, unit: ' parkings' },
+      },
+      {
+        key: 'parking-histo', title: '🅿️ Distribution des taux d\'occupation', status: st(parkings), type: 'histogram', data: parkingHisto,
+        tex: String.raw`h_k = \#\{\, i : \tau_i \in [\,10k,\ 10(k+1)\,[ \,\}`,
+        vars: [['\\tau_i', 'taux d\'occupation du parking i (%)']],
+        sources: 'Parkings hors voirie (ST_PARK_P)',
+        props: { unitLabel: 'parkings', colorOf: (b) => (b.lo >= 90 ? '#DC2626' : b.lo >= 70 ? '#F59E0B' : '#16A34A') },
+      },
+      {
+        key: 'table-communes', title: '📋 Stationnement par commune (densités)', status: st(communeRows), type: 'table', wide: true, data: communeRows,
+        tex: String.raw`\rho_c = \dfrac{n_c}{S_c}, \qquad \bar{\tau}_c = \dfrac{\sum_{i \in c}(C_i - L_i)}{\sum_{i \in c} C_i} \times 100`,
+        vars: [['n_c', 'quantité dans la commune c'], ['S_c', 'surface de la commune (km²)']],
+        formula: 'Colonnes colorées : plus la case est foncée, plus la valeur est élevée. Cliquer une commune filtre tout le tableau de bord.',
+        sources: 'Parkings (ST_PARK_P), places PMR (GRS_GIGC_P), arceaux (ST_ARCEAU_P), 2-roues (ST_EMPLACEMENT_2ROUES_P), parcs vélo (ST_STATION_VELO_P), contours (FV_COMMU_S)',
+        props: {
+          filename: 'stationnement-communes.csv',
+          defaultSort: { key: 'capacite', dir: 'desc' },
+          columns: [
+            { key: 'commune', label: 'Commune', zone: true },
+            { key: 'surface', label: 'Surface (km²)', align: 'right' },
+            { key: 'parkings', label: 'Parkings', align: 'right' },
+            { key: 'capacite', label: 'Places en ouvrage', align: 'right' },
+            { key: 'capaciteKm2', label: 'Places / km²', ...heat },
+            { key: 'taux', label: 'Occupation', ...heat, format: (v) => fmtPct(v) },
+            { key: 'pmr', label: 'Places PMR', align: 'right' },
+            { key: 'pmrKm2', label: 'PMR / km²', ...heat },
+            { key: 'arceaux', label: 'Arceaux vélo', align: 'right' },
+            { key: 'arceauxKm2', label: 'Arceaux / km²', ...heat },
+            { key: 'deuxRoues', label: 'Empl. 2RM', align: 'right' },
+            { key: 'parcsVelo', label: 'Parcs vélo', align: 'right' },
+          ],
+        },
+      },
+    ]
+  }, [domaine, correlation, vcubEtats, vcubHisto, stationsVcub, communeRows, evenements, parkingTensions, parkingHisto, parkings])
+
   const charts = useMemo(() => {
     const out = []
     const st = (data) => (data.length === 0 ? 'vide' : 'pret')
     if (domaine === 'mobilite') {
       out.push({
         key: 'vcub-par-commune',
+        tex: String.raw`D_c = \dfrac{\sum_{s \in c} V_s}{\sum_{s \in c} (V_s + P_s)}`,
+        vars: [["V_s", "vélos disponibles à la station s (nbvelos)"], ["P_s", "places libres à la station s (nbplaces)"], ["c", "commune"]],
         title: '🚲 VCub — vélos disponibles par commune',
         status: st(vcubByCommune),
         date: dateOf('vcub-stations'),
@@ -368,6 +611,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'velo-traffic-par-zone',
+        tex: String.raw`Q_z = \sum_{k \in z} q_k^{(5\,\text{min})}`,
+        vars: [["q_k", "passages comptés par le capteur k sur les 5 dernières minutes"], ["z", "zone de comptage"]],
         title: '🚲 Trafic vélo en temps réel par zone (capteurs 5 min)',
         status: st(bikeTrafficByZone),
         date: dateOf('capteurs-velo'),
@@ -378,6 +623,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'irve-par-commune',
+        tex: String.raw`n_c = \#\{\text{bornes} \in c\} + \#\{\text{stations} \in c\}`,
+        vars: [["c", "commune (point dans le contour communal)"]],
         title: '⚡ Bornes de recharge par commune',
         status: st(irveByCommune),
         date: dateOf('irve-bornes') || dateOf('irve-stations'),
@@ -390,6 +637,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'bus-km-par-commune',
+        tex: String.raw`L_c = \sum_{t \in c} \sum_{k} 2R \arcsin \sqrt{\sin^2 \tfrac{\Delta\varphi_k}{2} + \cos\varphi_k \cos\varphi_{k+1} \sin^2 \tfrac{\Delta\lambda_k}{2}}`,
+        vars: [["R", "rayon terrestre, 6 371 km"], ["\\varphi, \\lambda", "latitude, longitude des sommets successifs du tronçon t"]],
         title: '🚌 Km de couloirs de bus par commune',
         status: st(busKmByCommune),
         date: dateOf('couloirs-bus'),
@@ -405,6 +654,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'amenagements-km-par-commune',
+        tex: String.raw`L_c = \sum_{t \in c} \ell(t) \quad \text{(distance haversine, km)}`,
+        vars: [["\\ell(t)", "longueur du tronçon cyclable t"]],
         title: '🚲 Km d\'aménagements cyclables par commune',
         status: st(cyclingKmByCommune),
         date: dateOf('amenagements-cyclables'),
@@ -420,6 +671,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'amenagements-par-annee',
+        tex: String.raw`n(a) = \#\{\, t : \text{annee}(t) = a \,\}`,
+        vars: [["a", "année de mise en service"]],
         title: '🚲 Évolution des aménagements cyclables par année',
         status: st(cyclingByYear),
         date: dateOf('amenagements-cyclables'),
@@ -430,6 +683,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'table-vcub',
+        tex: String.raw`D_s = \dfrac{V_s}{V_s + P_s} \times 100`,
+        vars: [["V_s", "vélos disponibles"], ["P_s", "places libres"]],
         title: '📋 Stations VCub',
         status: st(stationsVcub),
         date: dateOf('vcub-stations'),
@@ -455,6 +710,8 @@ function DashboardInner({ domaine }) {
     if (domaine === 'stationnement') {
       out.push({
         key: 'occupation-par-commune',
+        tex: String.raw`\bar{\tau}_c = \dfrac{\sum_{i \in c} (C_i - L_i)}{\sum_{i \in c} C_i} \times 100`,
+        vars: [["C_i", "capacité du parking i (places)"], ["L_i", "places libres du parking i (temps réel)"]],
         title: '🅿️ Occupation des parkings par commune',
         status: st(occupationCommunes),
         date: dateOf('parkings-hors-voirie'),
@@ -467,6 +724,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'parking-occupancy',
+        tex: String.raw`\tau_i = \dfrac{C_i - L_i}{C_i} \times 100`,
+        vars: [["C_i", "capacité du parking i"], ["L_i", "places libres du parking i"]],
         title: '🅿️ Parkings les plus occupés en ce moment',
         status: st(parkingOccupancy),
         date: dateOf('parkings-hors-voirie'),
@@ -477,6 +736,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'capacite-par-commune',
+        tex: String.raw`C^{\text{voit.}}_c = \sum_{i \in c} \left( N_i - N^{\text{PMR}}_i - N^{\text{2RM}}_i - N^{\text{vélo}}_i \right)`,
+        vars: [["N_i", "places totales (np_total)"], ["N^{\\text{PMR}}_i, N^{\\text{2RM}}_i, N^{\\text{vélo}}_i", "places PMR, 2-roues motorisés, vélo"]],
         title: '🅿️ Capacité de stationnement par commune (top 15)',
         status: st(parkingCapacityByCommune),
         date: dateOf('parkings-hors-voirie'),
@@ -488,6 +749,7 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'top-parkings',
+        tex: String.raw`C_i = N_i \;(\text{np\_total})`,
         title: '🅿️ Plus grands parkings',
         status: st(topParkings),
         date: dateOf('parkings-hors-voirie'),
@@ -501,6 +763,8 @@ function DashboardInner({ domaine }) {
       })
       out.push({
         key: 'table-parkings',
+        tex: String.raw`\tau_i = \dfrac{C_i - L_i}{C_i} \times 100`,
+        vars: [["C_i", "capacité"], ["L_i", "places libres"]],
         title: '📋 Parkings en temps réel',
         status: st(parkings),
         date: dateOf('parkings-hors-voirie'),
@@ -525,6 +789,8 @@ function DashboardInner({ domaine }) {
     }
     out.push({
       key: 'features-par-commune',
+        tex: String.raw`n_c = \sum_{j} \#\{\, f \in J_j : \text{centroïde}(f) \in c \,\}`,
+        vars: [["J_j", "jeu de données j affiché"]],
       title: 'Objets recensés par commune, tous jeux confondus (top 12)',
       status: st(featuresByZone),
       date: oldest,
@@ -536,6 +802,8 @@ function DashboardInner({ domaine }) {
     })
     out.push({
       key: 'mode-distribution',
+        tex: String.raw`n_m = \sum_{j \,:\, m \in M_j} \dfrac{|J_j|}{|M_j|}`,
+        vars: [["M_j", "modes déclarés par le jeu j"], ["|J_j|", "nombre d'objets du jeu j"]],
       title: 'Objets recensés par mode de transport',
       status: st(modeDistribution),
       date: oldest,
@@ -546,6 +814,7 @@ function DashboardInner({ domaine }) {
     })
     out.push({
       key: 'top-datasets',
+        tex: String.raw`n_j = |J_j|`,
       title: 'Jeux de données par volume (top 10)',
       status: st(topDatasets),
       date: oldest,
@@ -556,6 +825,28 @@ function DashboardInner({ domaine }) {
     })
     return out
   }, [domaine, irveByCommune, busKmByCommune, cyclingByYear, cyclingKmByCommune, parkingCapacityByCommune, topParkings, featuresByZone, modeDistribution, topDatasets, oldest, dateOf, parkingOccupancy, bikeTrafficByZone, vcubByCommune, stationsVcub, occupationCommunes, parkings])
+
+  // Ordre d'affichage : formules → graphiques du domaine → croisements →
+  // tableaux → indicateurs d'inventaire en dernier.
+  const allCharts = useMemo(() => {
+    const formulas = {
+      key: 'formules', title: '📐 Formules et calculs sur les données du moment', status: 'pret', wide: true,
+      type: 'formulas', data: formulaItems, date: oldest,
+    }
+    const tables = charts.filter((c) => c.type === 'table')
+    const inventaire = ['features-par-commune', 'mode-distribution', 'top-datasets']
+    const main = charts.filter((c) => c.type !== 'table' && !inventaire.includes(c.key))
+    // Date de fraîcheur des nouveaux graphiques : jeu principal de chacun.
+    const DATE_SOURCE = {
+      'vcub-etats': 'vcub-stations', 'vcub-histo': 'vcub-stations', 'table-evenements': 'evenements-circulation',
+      correlation: domaine === 'mobilite' ? 'capteurs-velo' : 'parkings-hors-voirie',
+      'parking-tensions': 'parkings-hors-voirie', 'parking-histo': 'parkings-hors-voirie',
+    }
+    const dated = extraCharts.map((c) => ({ ...c, date: DATE_SOURCE[c.key] ? dateOf(DATE_SOURCE[c.key]) : oldest }))
+    const extraTables = dated.filter((c) => c.type === 'table')
+    const extraOthers = dated.filter((c) => c.type !== 'table')
+    return [formulas, ...main, ...extraOthers, ...extraTables, ...tables, ...charts.filter((c) => inventaire.includes(c.key))]
+  }, [charts, extraCharts, formulaItems, oldest, dateOf, domaine])
 
   // Cross-filtering : un clic sur une commune filtre la carte, les KPI et les
   // graphiques ; un second clic sur la même commune retire le filtre.
@@ -596,7 +887,7 @@ function DashboardInner({ domaine }) {
               )}
               <KpiRow kpis={kpis} />
               <Suspense fallback={<p className="state-msg">Chargement des graphiques…</p>}>
-                <ChartGrid charts={charts} onSelectZone={selectZone} />
+                <ChartGrid charts={allCharts} onSelectZone={selectZone} />
               </Suspense>
             </>
           )}
