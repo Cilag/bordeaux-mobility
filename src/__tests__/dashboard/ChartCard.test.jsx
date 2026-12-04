@@ -28,3 +28,12 @@ describe('ChartCard', () => {
     expect(screen.getByText(/Aucune donnée/)).toBeInTheDocument()
   })
 })
+
+describe('ChartCard — formule', () => {
+  it('affiche la formule et les sources dans un volet repliable', () => {
+    render(<ChartCard title="X" formula="τ = (C − L) / C" sources="ST_PARK_P"><div /></ChartCard>)
+    expect(screen.getByText(/Formule et sources/)).toBeInTheDocument()
+    expect(screen.getByText('τ = (C − L) / C')).toBeInTheDocument()
+    expect(screen.getByText(/ST_PARK_P/)).toBeInTheDocument()
+  })
+})

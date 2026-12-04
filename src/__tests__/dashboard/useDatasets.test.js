@@ -81,3 +81,39 @@ describe('useDatasets', () => {
     expect(result.current.a.degraded).toBe(true)
   })
 })
+
+describe('useDatasets — jeux désactivés et annulations', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('ne télécharge pas un jeu désactivé et le marque inactif', async () => {
+    const spy = vi.spyOn(loader, 'loadDataset').mockResolvedValue({ features: [] })
+    const entries = [
+      { id: 'a', libelle: 'A', source: { type: 'datahub-geojson', datahubId: 'A' } },
+      { id: 'lourd', libelle: 'L', source: { type: 'datahub-geojson', datahubId: 'L' } },
+    ]
+    const { result } = renderHook(() => useDatasets(entries, ['lourd']), {
+      wrapper: wrapWithQueryClient(createTestQueryClient()),
+    })
+    await waitFor(() => expect(result.current.a.status).toBe('pret'))
+    expect(result.current.lourd.status).toBe('inactif')
+    expect(spy.mock.calls.map(([e]) => e.id)).toEqual(['a'])
+  })
+
+  it("une annulation n'est pas comptée comme dégradation", async () => {
+    let attempt = 0
+    vi.spyOn(loader, 'loadDataset').mockImplementation(() => {
+      attempt += 1
+      if (attempt === 1) {
+        const err = new Error('aborted')
+        err.name = 'AbortError'
+        return Promise.reject(err)
+      }
+      return Promise.resolve({ features: [] })
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0, gcTime: Infinity } } })
+    const entries = [{ id: 'a', libelle: 'A', source: { type: 'datahub-geojson', datahubId: 'A' } }]
+    const { result } = renderHook(() => useDatasets(entries), { wrapper: wrapWithQueryClient(client) })
+    await waitFor(() => expect(result.current.a.status).toBe('pret'))
+    expect(result.current.a.degraded).toBe(false)
+  })
+})

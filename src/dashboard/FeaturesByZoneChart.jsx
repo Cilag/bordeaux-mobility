@@ -1,7 +1,7 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 
 // data: [{ zone: 'Bordeaux', count: 1234 }, ...] déjà trié, top N
-export default function FeaturesByZoneChart({ data }) {
+export default function FeaturesByZoneChart({ data, onSelect }) {
   if (!data.length) {
     return <p className="state-msg">Carte des contours non chargée ou aucun rattachement possible.</p>
   }
@@ -17,7 +17,13 @@ export default function FeaturesByZoneChart({ data }) {
           formatter={(v) => v.toLocaleString('fr-FR')}
           labelStyle={{ color: '#1E3A5F', fontWeight: 600 }}
         />
-        <Bar dataKey="count" fill="#1E3A5F" radius={[0, 4, 4, 0]} />
+        <Bar
+          dataKey="count"
+          fill="#1E3A5F"
+          radius={[0, 4, 4, 0]}
+          cursor={onSelect ? 'pointer' : undefined}
+          onClick={onSelect ? (d) => onSelect(d?.payload?.['zone'] ?? d?.['zone']) : undefined}
+        />
       </BarChart>
     </ResponsiveContainer>
   )

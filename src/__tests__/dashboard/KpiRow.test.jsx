@@ -15,3 +15,11 @@ describe('KpiRow', () => {
     expect(screen.getByText('1280')).toBeInTheDocument()
   })
 })
+
+describe('KpiRow — formule et tension', () => {
+  it('affiche la formule sous la valeur et la classe de tension', () => {
+    const { container } = render(<KpiRow kpis={[{ label: 'Occupation', value: '92 %', formula: 'Σ(C − L) / ΣC', tone: 'sature' }]} />)
+    expect(screen.getByText('Σ(C − L) / ΣC')).toBeInTheDocument()
+    expect(container.querySelector('.kpi-sature')).not.toBeNull()
+  })
+})

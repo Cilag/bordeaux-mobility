@@ -61,5 +61,6 @@ function statusLabel({ status, count }) {
   if (status === 'pret') return count != null ? count.toLocaleString('fr-FR') : '—'
   if (status === 'chargement') return '…'
   if (status === 'erreur') return 'erreur'
+  if (status === 'inactif') return 'non chargé'
   return ''
 }

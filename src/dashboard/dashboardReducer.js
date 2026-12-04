@@ -1,8 +1,11 @@
+import { deferredIds } from '../datasets/registry'
+
 export function initialState(domaine) {
   return {
     domaine,
-    // disabledIds : liste des id de jeux de données désactivés (par défaut vide = tout affiché)
-    filters: { categories: [], disabledIds: [], modes: [], zone: null, annee: null, from: null, to: null },
+    // disabledIds : id des jeux désactivés. Par défaut : les référentiels lourds
+    // marqués `differe` dans le registre (téléchargés seulement s'ils sont cochés).
+    filters: { categories: [], disabledIds: deferredIds(domaine), modes: [], zone: null, annee: null, from: null, to: null },
   }
 }
 

@@ -2,12 +2,14 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 
 // Diagramme générique barres horizontales.
 // data: [{ [labelKey]: '...', [valueKey]: n }, ...] (déjà trié/limité par l'appelant)
+// onSelect(label) : clic sur une barre (cross-filtering).
 // formatter / tooltipFormatter pour les nombres ; valueLabel pour le tooltip.
 export default function HorizontalBarChart({
   data, labelKey, valueKey,
   color = '#1E3A5F', valueLabel = '',
   formatter = (v) => v?.toLocaleString?.('fr-FR') ?? v,
   tooltipFormatter,
+  onSelect,
 }) {
   if (!data?.length) return <p className="state-msg">Aucune donnée à afficher.</p>
   const height = Math.max(240, data.length * 26 + 60)
@@ -24,7 +26,13 @@ export default function HorizontalBarChart({
           }
           labelStyle={{ color: '#1E3A5F', fontWeight: 600 }}
         />
-        <Bar dataKey={valueKey} fill={color} radius={[0, 4, 4, 0]} />
+        <Bar
+          dataKey={valueKey}
+          fill={color}
+          radius={[0, 4, 4, 0]}
+          cursor={onSelect ? 'pointer' : undefined}
+          onClick={onSelect ? (d) => onSelect(d?.payload?.[labelKey] ?? d?.[labelKey]) : undefined}
+        />
       </BarChart>
     </ResponsiveContainer>
   )
