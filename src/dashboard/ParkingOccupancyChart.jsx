@@ -1,5 +1,6 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, ReferenceLine } from 'recharts'
 import { niveauTension } from '../metrics/formulas'
+import { useCategoryAxisWidth, useChartMargin } from './useMediaQuery'
 
 const TENSION_COLORS = { fluide: '#16A34A', tendu: '#F59E0B', sature: '#DC2626', inconnu: '#9CA3AF' }
 
@@ -7,12 +8,14 @@ const TENSION_COLORS = { fluide: '#16A34A', tendu: '#F59E0B', sature: '#DC2626',
 // data: [{ [labelKey], occupancy (0–100), libres, total | capacite }, ...] déjà trié.
 // onSelect(label) : clic sur une barre (cross-filtering par commune).
 export default function ParkingOccupancyChart({ data, labelKey = 'nom', onSelect }) {
+  const axisWidth = useCategoryAxisWidth(160)
+  const margin = useChartMargin()
   if (!data?.length) return <p className="state-msg">Aucune donnée d'occupation disponible.</p>
   const height = Math.max(280, data.length * 32 + 60)
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 40, left: 16, bottom: 4 }}>
+      <BarChart data={data} layout="vertical" margin={margin}>
         <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8EE" />
         <XAxis
           type="number"
@@ -20,7 +23,7 @@ export default function ParkingOccupancyChart({ data, labelKey = 'nom', onSelect
           tick={{ fontSize: 11, fill: '#5A6B7D' }}
           tickFormatter={(v) => v + '%'}
         />
-        <YAxis type="category" dataKey={labelKey} width={160} tick={{ fontSize: 11, fill: '#1F2933' }} />
+        <YAxis type="category" dataKey={labelKey} width={axisWidth} tick={{ fontSize: 11, fill: '#1F2933' }} />
         <ReferenceLine x={70} stroke={TENSION_COLORS.tendu} strokeDasharray="4 4" />
         <ReferenceLine x={90} stroke={TENSION_COLORS.sature} strokeDasharray="4 4" />
         <Tooltip
