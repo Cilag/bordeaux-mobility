@@ -10,7 +10,9 @@ const MODE_LABELS = {
 // options.entries       : tous les jeux du domaine (registry filtré)
 // options.entryCounts   : { [id]: nb features actuellement affichées }
 // options.modes, options.zones : axes secondaires
-export default function FilterRail({ options }) {
+// open / onClose : sur téléphone et tablette, le panneau devient un tiroir
+// latéral (cf. .filter-rail.is-open dans dashboard.css) ; ignorés sur desktop.
+export default function FilterRail({ options, open = false, onClose }) {
   const { state, dispatch } = useDashboard()
   const { entries = [], entryCounts = {}, modes = [], zones = [] } = options
   const { filters } = state
@@ -46,12 +48,17 @@ export default function FilterRail({ options }) {
   }
 
   return (
-    <aside className="filter-rail">
+    <aside id="filter-rail" className={`filter-rail${open ? ' is-open' : ''}`} aria-label="Filtres">
       <div className="filter-rail-head">
         <h2>Filtres</h2>
         <button type="button" className="filter-rail-reset" onClick={() => dispatch({ type: 'RESET_FILTERS' })}>
           Réinitialiser
         </button>
+        {onClose && (
+          <button type="button" className="filter-rail-close" onClick={onClose} aria-label="Fermer les filtres">
+            ✕
+          </button>
+        )}
       </div>
       <div className="filter-rail-status">
         {entries.filter((e) => !disabled.includes(e.id)).length} jeux affichés sur {entries.length}

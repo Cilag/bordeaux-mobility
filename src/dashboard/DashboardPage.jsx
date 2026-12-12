@@ -1,4 +1,4 @@
-import { useMemo, useCallback, lazy, Suspense } from 'react'
+import { useMemo, useCallback, useEffect, useState, lazy, Suspense } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import { DOMAINES } from '../datasets/schema'
 import { entriesForDomaine } from '../datasets/registry'
@@ -19,6 +19,7 @@ import { pearson, regressionLineaire, histogramme } from '../metrics/formulas'
 import DashboardMap from './DashboardMap'
 import LayerLegend from './LayerLegend'
 import Timeline from './Timeline'
+import { useMediaQuery, BREAKPOINTS } from './useMediaQuery'
 import './dashboard.css'
 
 // Recharts (~40 % du bundle) chargé à part : la carte et les filtres
@@ -857,13 +858,43 @@ function DashboardInner({ domaine }) {
 
   const empty = entries.length === 0
 
+  // Tiroir de filtres (téléphone / tablette). Fermé par Échap ou en repassant
+  // en largeur desktop, où le panneau redevient une colonne fixe.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const compact = useMediaQuery(BREAKPOINTS.compact)
+  const drawerOpen = filtersOpen && compact
+  useEffect(() => {
+    if (!drawerOpen) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setFiltersOpen(false) }
+    document.addEventListener('keydown', onKey)
+    document.body.classList.add('no-scroll')
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.classList.remove('no-scroll')
+    }
+  }, [drawerOpen])
+  const activeCount = entries.filter((e) => !(state.filters.disabledIds || []).includes(e.id)).length
+
   return (
     <div className="dashboard">
       <TopBar domaine={domaine} oldestDate={oldest} />
       <Timeline minYear={TIMELINE_MIN} maxYear={TIMELINE_MAX} />
       <div className="dashboard-top">
-        <FilterRail options={filterOptions} />
+        <FilterRail options={filterOptions} open={drawerOpen} onClose={() => setFiltersOpen(false)} />
+        {drawerOpen && (
+          <button type="button" className="filter-backdrop" aria-label="Fermer les filtres" onClick={() => setFiltersOpen(false)} />
+        )}
         <div className="dashboard-map">
+          <button
+            type="button"
+            className="filters-toggle"
+            aria-controls="filter-rail"
+            aria-expanded={drawerOpen}
+            onClick={() => setFiltersOpen(true)}
+          >
+            <span aria-hidden="true">☰</span> Filtres
+            <span className="filters-toggle-count">{activeCount}/{entries.length}</span>
+          </button>
           {empty
             ? <p className="state-msg">Aucune source configurée pour ce domaine.</p>
             : (

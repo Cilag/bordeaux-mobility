@@ -1,14 +1,17 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts'
+import { useCategoryAxisWidth, useChartMargin } from './useMediaQuery'
 
 // data: [{ commune, disponibles, libres, total }, ...] trié par total desc (max 15)
 // disponibles = Σ nbvelos, libres = Σ nbplaces (docks libres), total = disponibles + libres
 // Disponibilité D = disponibles / total (cf. src/metrics/formulas.js#disponibiliteVcub)
 export default function VcubOccupancyChart({ data, onSelect }) {
+  const axisWidth = useCategoryAxisWidth(150)
+  const margin = useChartMargin()
   if (!data?.length) return <p className="state-msg">Aucune station VCub disponible.</p>
   const height = Math.max(280, data.length * 32 + 60)
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 32, left: 16, bottom: 4 }}>
+      <BarChart data={data} layout="vertical" margin={margin}>
         <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8EE" />
         <XAxis
           type="number"
@@ -18,7 +21,7 @@ export default function VcubOccupancyChart({ data, onSelect }) {
         <YAxis
           type="category"
           dataKey="commune"
-          width={150}
+          width={axisWidth}
           tick={{ fontSize: 11, fill: '#1F2933' }}
         />
         <Tooltip

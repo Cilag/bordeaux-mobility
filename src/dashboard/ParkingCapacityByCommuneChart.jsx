@@ -1,4 +1,5 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts'
+import { useCategoryAxisWidth, useChartMargin } from './useMediaQuery'
 
 // data: [{ commune, totales, pmr, vele, motot }, ...] trié desc par totales
 const SERIES = [
@@ -9,14 +10,16 @@ const SERIES = [
 ]
 
 export default function ParkingCapacityByCommuneChart({ data, onSelect }) {
+  const axisWidth = useCategoryAxisWidth(150)
+  const margin = useChartMargin()
   if (!data.length) return <p className="state-msg">Aucune capacité de stationnement rattachable à une commune.</p>
   const height = Math.max(280, data.length * 32 + 60)
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, left: 16, bottom: 4 }}>
+      <BarChart data={data} layout="vertical" margin={margin}>
         <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8EE" />
         <XAxis type="number" tick={{ fontSize: 11, fill: '#5A6B7D' }} tickFormatter={(v) => v.toLocaleString('fr-FR')} />
-        <YAxis type="category" dataKey="commune" width={150} tick={{ fontSize: 11, fill: '#1F2933' }} />
+        <YAxis type="category" dataKey="commune" width={axisWidth} tick={{ fontSize: 11, fill: '#1F2933' }} />
         <Tooltip
           cursor={{ fill: '#F1F4F7' }}
           formatter={(v, name) => {

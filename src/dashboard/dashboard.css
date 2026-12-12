@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100svh;
   font-family: system-ui, sans-serif;
   color: #1f2933;
   background: #f4f6f8;
@@ -102,7 +103,8 @@
 .dashboard-top {
   display: grid;
   grid-template-columns: 320px 1fr;
-  grid-template-rows: calc(100vh - 160px);
+  grid-template-rows: max(480px, calc(100vh - 160px));
+  grid-template-rows: max(480px, calc(100svh - 160px));
   gap: 12px;
   padding: 12px;
 }
@@ -289,6 +291,7 @@
   padding: 1px 8px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  white-space: nowrap;
 }
 .filter-group-dot { width: 8px; height: 8px; border-radius: 50%; }
 .filter-group-label {
@@ -311,13 +314,16 @@
   color: #9aa5b1;
   font-variant-numeric: tabular-nums;
 }
-.filter-mode { padding-left: 4px; }
+.filter-mode { padding-left: 4px; display: flex !important; align-items: center; gap: 6px; }
 
 /* ----------- KPIs ----------- */
-.kpi-row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 0.75rem;
+}
 .kpi-card {
-  flex: 1 1 0;
-  min-width: 140px;
+  min-width: 0;
   background: #fff;
   border: 1px solid #d4d4d8;
   border-radius: 8px;
@@ -332,14 +338,16 @@
 /* ----------- Charts ----------- */
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: 1rem;
 }
-.chart-card { background: #fff; border: 1px solid #d4d4d8; border-radius: 8px; }
+.chart-card { background: #fff; border: 1px solid #d4d4d8; border-radius: 8px; min-width: 0; }
 .chart-card-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 0.75rem;
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid #eee;
 }
@@ -397,9 +405,6 @@
 .tension-sature { background: #dc262622; color: #991b1b; }
 .tension-inconnu { background: #9ca3af22; color: #4b5563; }
 
-@media (max-width: 480px) {
-  .chart-grid { grid-template-columns: 1fr; }
-}
 
 /* ----------- Formules mathématiques (KaTeX) ----------- */
 .chart-math { padding: 0.25rem 0.75rem; border-bottom: 1px solid #eee; background: #fafbfc; overflow-x: auto; }
@@ -413,3 +418,210 @@
 .formula-item h4 { margin: 0 0 0.2rem; font-size: 0.85rem; color: #1e3a5f; }
 .formula-item .katex-display { margin: 0.3rem 0; }
 .formula-note { margin: 0.2rem 0 0; font-size: 0.75rem; color: #5a6b7d; }
+
+/* =====================================================================
+   Responsive — mobile-first sur les points de rupture partagés avec
+   src/dashboard/useMediaQuery.js :
+   - téléphone  : < 600 px
+   - tablette   : 600 – 1023 px (filtres en tiroir, carte pleine largeur)
+   - desktop    : ≥ 1024 px (colonne de filtres fixe)
+   - grand écran: ≥ 1600 px (colonne plus large, grille plus aérée)
+   ===================================================================== */
+
+.topbar-freshness-label-short { display: none; }
+.filters-toggle,
+.filter-rail-close,
+.filter-backdrop { display: none; }
+
+body.no-scroll { overflow: hidden; }
+
+/* ---------- Téléphone + tablette (< 1024 px) ---------- */
+@media (max-width: 1023.98px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    gap: 0.4rem 1rem;
+    padding: 0.5rem 0.75rem;
+    padding-left: max(0.75rem, env(safe-area-inset-left));
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+  }
+
+  .dashboard-top {
+    grid-template-columns: 1fr;
+    grid-template-rows: clamp(340px, 62vh, 720px);
+    grid-template-rows: clamp(340px, 62svh, 720px);
+    padding: 8px;
+  }
+  .dashboard-bottom { padding: 8px; }
+
+  /* Filtres : tiroir latéral au-dessus de la carte. */
+  .filter-rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 2000;
+    width: min(88vw, 360px);
+    border-radius: 0 12px 12px 0;
+    border-left: none;
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+    box-shadow: 8px 0 24px rgba(15, 23, 42, 0.18);
+  }
+  .filter-rail.is-open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.22s ease;
+  }
+  .filter-rail-head { gap: 0.5rem; }
+  .filter-rail-head h2 { margin-right: auto; }
+  .filter-rail-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #d4d4d8;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e3a5f;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .filter-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1999;
+    border: none;
+    padding: 0;
+    background: rgba(15, 23, 42, 0.45);
+    cursor: pointer;
+  }
+
+  /* Bouton « Filtres » flottant en haut à gauche de la carte. */
+  .filters-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1000;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid #1e3a5f;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e3a5f;
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+    cursor: pointer;
+  }
+  .filters-toggle-count {
+    font-size: 0.7rem;
+    background: #1e3a5f;
+    color: #fff;
+    border-radius: 9px;
+    padding: 1px 7px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .layer-legend { left: 8px; bottom: 8px; width: min(280px, calc(100% - 16px)); max-height: 48%; }
+  .layer-legend.closed { width: auto; }
+}
+
+/* ---------- Téléphone (< 600 px) ---------- */
+@media (max-width: 599.98px) {
+  .topbar-title { font-size: 0.95rem; }
+  .topbar-title-long { display: none; }
+  .domaine-toggle { margin-left: auto; }
+  .domaine-toggle a { padding: 8px 12px; font-size: 0.85rem; }
+  .topbar-freshness { flex-basis: 100%; margin-left: 0; font-size: 0.72rem; }
+  .topbar-freshness-label { display: none; }
+  .topbar-freshness-label-short { display: inline; }
+
+  /* Frise : défilement horizontal plutôt que 15 boutons écrasés. */
+  .timeline { padding: 0.4rem 0.6rem 0.45rem; }
+  .timeline-track {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .timeline-track::-webkit-scrollbar { display: none; }
+  .timeline-year { flex: 0 0 auto; min-width: 54px; min-height: 36px; scroll-snap-align: start; }
+  .timeline-hint { display: none; }
+
+  .dashboard-top {
+    grid-template-rows: clamp(300px, 58vh, 560px);
+    grid-template-rows: clamp(300px, 58svh, 560px);
+    padding: 6px;
+  }
+  .dashboard-map { border-radius: 10px; }
+  .dashboard-bottom { padding: 6px; gap: 8px; }
+
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .kpi-card { padding: 0.6rem 0.7rem; }
+  .kpi-value { font-size: 1.25rem; }
+  .kpi-label { font-size: 0.74rem; }
+
+  .chart-grid { gap: 0.6rem; }
+  .chart-card-head { padding: 0.45rem 0.6rem; }
+  .chart-card-head h3 { font-size: 0.9rem; }
+  .chart-card-body { padding: 0.5rem; }
+  .chart-math { padding: 0.2rem 0.5rem; }
+  .chart-math .katex { font-size: 0.92em; }
+
+  .zone-banner { flex-wrap: wrap; }
+
+  /* Tableaux : outils empilés, première colonne figée au défilement horizontal. */
+  .data-table-tools input { flex-basis: 100%; min-height: 40px; font-size: 16px; }
+  .data-table-tools button { min-height: 36px; margin-left: auto; }
+  .data-table-scroll { max-height: 60vh; }
+  .data-table table { font-size: 0.76rem; }
+  .data-table th:first-child,
+  .data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fff;
+    box-shadow: 1px 0 0 #e5e7eb;
+  }
+  .data-table th:first-child { z-index: 2; background: #f5f7f9; }
+  .data-table td { white-space: nowrap; }
+}
+
+/* Écrans tactiles : cibles d'au moins ~40 px dans le panneau de filtres. */
+@media (pointer: coarse) {
+  .filter-rail label { padding: 6px 0; }
+  .filter-cat input, .filter-mode input { width: 18px; height: 18px; }
+  .filter-group-head { min-height: 40px; }
+  .filter-group-action { padding: 6px 12px; }
+  .filter-rail select { min-height: 40px; font-size: 16px; }
+  .layer-legend-toggle { min-height: 32px; }
+}
+
+/* ---------- Téléphone en paysage : la carte ne doit pas tout occuper ---------- */
+@media (max-width: 1023.98px) and (orientation: landscape) and (max-height: 500px) {
+  .dashboard-top { grid-template-rows: calc(100vh - 24px); grid-template-rows: calc(100svh - 24px); }
+  .timeline-hint { display: none; }
+}
+
+/* ---------- Grand écran (≥ 1600 px) ---------- */
+@media (min-width: 1600px) {
+  .dashboard-top { grid-template-columns: 340px 1fr; gap: 16px; padding: 16px; }
+  .dashboard-bottom { padding: 16px; gap: 16px; }
+  .chart-grid { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 1.25rem; }
+  .kpi-value { font-size: 1.7rem; }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-rail, .layer-legend { transition: none !important; }
+}

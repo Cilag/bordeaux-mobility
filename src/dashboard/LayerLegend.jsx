@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { themeForEntry } from './themes'
 import { formatFreshness } from './freshness'
+import { BREAKPOINTS } from './useMediaQuery'
 
 // Affiche la liste des jeux de données du domaine actif avec leur état :
 // pastille de couleur du thème, nom, date de dernière MAJ, comptage / statut.
 // Panneau rétractable pour libérer la carte.
 // items: [{ id, libelle, entry, status, count, date }]
 export default function LayerLegend({ items }) {
-  const [open, setOpen] = useState(true)
+  // Repliée par défaut sur téléphone : la légende masquerait la moitié de la carte.
+  const [open, setOpen] = useState(() => !(typeof window !== 'undefined' && window.matchMedia?.(BREAKPOINTS.phone).matches))
 
   if (!items.length) return null
 
@@ -21,6 +23,7 @@ export default function LayerLegend({ items }) {
           type="button"
           className="layer-legend-toggle"
           onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
           aria-label={open ? 'Réduire la légende' : 'Afficher la légende'}
           title={open ? 'Réduire la légende' : 'Afficher la légende'}
         >
