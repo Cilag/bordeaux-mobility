@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  splitCsvLine, parseBaacCsv, parseCoord, buildAccidents, pickResources, availableYears, modeFromCatv,
+  splitCsvLine, parseBaacCsv, parseCoord, buildAccidents, pickResources, availableYears, modeFromCatv, yearUpdatedAt,
 } from '../../datasets/accidents/baac'
 
 // Extraits au format réel des fichiers 2025 (et en-tête Accident_Id de 2022).
@@ -87,10 +87,10 @@ describe('buildAccidents', () => {
 describe('ressources data.gouv.fr', () => {
   const dataset = {
     resources: [
-      { title: 'Caract_2025.csv', url: 'c25' },
-      { title: 'Vehicules_2025.csv', url: 'v25' },
-      { title: 'vehicules-immatricule-baac-2025.csv', url: 'immat25' },
-      { title: 'Usagers_2025.csv', url: 'u25' },
+      { title: 'Caract_2025.csv', url: 'c25', last_modified: '2026-10-30T14:15:19+00:00' },
+      { title: 'Vehicules_2025.csv', url: 'v25', last_modified: '2026-12-01T16:05:56+00:00' },
+      { title: 'vehicules-immatricule-baac-2025.csv', url: 'immat25', last_modified: '2026-12-10T00:00:00+00:00' },
+      { title: 'Usagers_2025.csv', url: 'u25', last_modified: '2026-10-30T14:14:45+00:00' },
       { title: 'Lieux_2025.csv', url: 'l25' },
       { title: 'carcteristiques-2022.csv', url: 'c22' },
       { title: 'vehicules-2022.csv', url: 'v22' },
@@ -105,6 +105,12 @@ describe('ressources data.gouv.fr', () => {
     expect(pickResources(dataset, 2025)).toEqual({ caracteristiques: 'c25', vehicules: 'v25', usagers: 'u25' })
     expect(pickResources(dataset, 2022)).toEqual({ caracteristiques: 'c22', vehicules: 'v22', usagers: 'u22' })
     expect(pickResources(dataset, 2024)).toBeNull()
+  })
+
+  it("date la mise à jour d'une année avec ses 3 fichiers seulement", () => {
+    expect(yearUpdatedAt(dataset, 2025)).toBe('2026-12-01T16:05:56.000Z')
+    expect(yearUpdatedAt(dataset, 2022)).toBeNull()
+    expect(yearUpdatedAt(dataset, 2024)).toBeNull()
   })
 
   it('ne retient que les années complètes à partir de 2020', () => {

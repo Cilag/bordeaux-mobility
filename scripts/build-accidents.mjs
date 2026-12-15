@@ -9,7 +9,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  DATAGOUV_DATASET_ID, buildAccidents, pickResources, availableYears,
+  DATAGOUV_DATASET_ID, buildAccidents, pickResources, availableYears, yearUpdatedAt,
 } from '../src/datasets/accidents/baac.js'
 
 const OUT = join(process.cwd(), 'public', 'data', 'accidents')
@@ -34,7 +34,7 @@ for (const annee of years) {
   ])
   const out = buildAccidents({ caracteristiques, vehicules, usagers }, annee)
   const file = join(OUT, `${annee}.json`)
-  await writeFile(file, JSON.stringify({ ...out, source: urls.caracteristiques, generatedAt: new Date().toISOString() }))
+  await writeFile(file, JSON.stringify({ ...out, source: urls.caracteristiques, miseAJour: yearUpdatedAt(dataset, annee), generatedAt: new Date().toISOString() }))
   const tues = out.accidents.reduce((s, a) => s + a.tues, 0)
   console.log(`${annee} : ${out.accidents.length} accidents, ${tues} tués → ${file} (${Date.now() - t0} ms)`)
 }

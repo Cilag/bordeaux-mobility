@@ -34,3 +34,6 @@
 .home-card-go { font-size: 1.1rem; color: var(--cat-color); font-weight: 700; }
 .home-foot { margin-top: 2rem; font-size: 0.78rem; color: #6b7a8a; }
 @media (prefers-reduced-motion: reduce) { .home-card { transition: none; } }
+.home-card-fresh { font-size: 0.75rem; color: #4b5a6a; display: inline-flex; align-items: center; gap: 6px; }
+.home-card-fresh::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.home-card-fresh.is-live::before { background: #16a34a; box-shadow: 0 0 0 3px #16a34a33; }

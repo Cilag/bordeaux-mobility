@@ -216,3 +216,16 @@ export function availableYears(dataset, now = new Date()) {
   }
   return years
 }
+
+// Date de dernière mise à jour (ISO) des 3 fichiers d'une année sur
+// data.gouv.fr (champ last_modified des ressources), ou null.
+export function yearUpdatedAt(dataset, annee) {
+  const urls = pickResources(dataset, annee)
+  if (!urls) return null
+  const wanted = new Set(Object.values(urls))
+  const dates = (dataset?.resources ?? [])
+    .filter((r) => wanted.has(r.url))
+    .map((r) => Date.parse(r.last_modified))
+    .filter(Number.isFinite)
+  return dates.length ? new Date(Math.max(...dates)).toISOString() : null
+}

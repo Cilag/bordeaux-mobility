@@ -5,7 +5,9 @@ import { useDatasets } from './useDatasets'
 import { useContours } from './useContours'
 import { featureLengthKm } from './geo'
 import { selectDatasets, filterFeatures } from './filtering'
-import { datasetDate, oldestDate } from './freshness'
+import { latestDatasetDate, oldestDate, newestDate } from './freshness'
+import FreshnessBar from './FreshnessBar'
+import { refreshFor } from '../datasets/refresh'
 import AppHeader from '../layout/AppHeader'
 import FilterRail from './FilterRail'
 import KpiRow from './KpiRow'
@@ -121,6 +123,17 @@ function DashboardInner({ category }) {
       .filter(Boolean)
   }, [activeEntries, datasetStates, state.filters, zoneResolver])
 
+  // Dernière mise à jour de chaque jeu chargé : date la plus récente du champ
+  // dateField sur tous ses objets (calculée une fois par téléchargement).
+  const majByEntry = useMemo(() => {
+    const out = {}
+    entries.forEach((entry) => {
+      const ds = datasetStates[entry.id]
+      out[entry.id] = ds?.dataset ? latestDatasetDate(entry, ds.dataset) : null
+    })
+    return out
+  }, [entries, datasetStates])
+
   // Lignes de légende : tous les jeux du domaine actif, avec leur état courant
   // et la date du jeu (issue du champ dateField si le jeu est chargé).
   const legendItems = useMemo(() => entries.map((entry) => {
@@ -128,10 +141,10 @@ function DashboardInner({ category }) {
     const status = ds?.status ?? 'chargement'
     const layer = activeLayers.find((l) => l.id === entry.id)
     const count = layer ? layer.features.length : (ds?.dataset?.features?.length ?? 0)
-    const date = ds?.dataset ? datasetDate(entry, ds.dataset) : null
+    const date = majByEntry[entry.id] ?? null
     const degraded = ds?.degraded === true
     return { id: entry.id, libelle: entry.libelle, entry, status, count, date, degraded }
-  }), [entries, datasetStates, activeLayers])
+  }), [entries, datasetStates, activeLayers, majByEntry])
 
   // Options des filtres + compteurs par jeu (issus des couches actives).
   const filterOptions = useMemo(() => {
@@ -398,20 +411,27 @@ function DashboardInner({ category }) {
   }, [stationsVcub])
 
   const oldest = useMemo(
-    () => oldestDate(activeLayers.map((l) => datasetDate(l.entry, l.dataset))),
-    [activeLayers],
+    () => oldestDate(activeLayers.map((l) => majByEntry[l.id])),
+    [activeLayers, majByEntry],
   )
+  // Jeu le plus récemment mis à jour à la source + dernier téléchargement.
+  const freshness = useMemo(() => {
+    const loaded = entries.filter((e) => datasetStates[e.id]?.status === 'pret')
+    const newest = newestDate(loaded.map((e) => majByEntry[e.id]))
+    const newestEntry = newest ? loaded.find((e) => majByEntry[e.id]?.getTime() === newest.getTime()) : null
+    const fetched = loaded.map((e) => datasetStates[e.id]?.fetchedAt).filter(Boolean)
+    return {
+      newest,
+      newestLabel: newestEntry?.libelle ?? null,
+      fetchedAt: fetched.length ? new Date(Math.max(...fetched)) : null,
+      realtime: loaded.some((e) => refreshFor(e.source?.datahubId).refetchMs),
+      loading: entries.some((e) => datasetStates[e.id]?.status === 'chargement'),
+    }
+  }, [entries, datasetStates, majByEntry])
 
   // Date de mise à jour d'un jeu précis (par id) — pour afficher la fraîcheur
   // dans le diagramme qui dépend de ce jeu en particulier.
-  const dateOf = useMemo(() => {
-    const cache = {}
-    entries.forEach((entry) => {
-      const ds = datasetStates[entry.id]
-      cache[entry.id] = ds?.dataset ? datasetDate(entry, ds.dataset) : null
-    })
-    return (id) => cache[id] ?? null
-  }, [entries, datasetStates])
+  const dateOf = useMemo(() => (id) => majByEntry[id] ?? null, [majByEntry])
 
   // ---------- Croisements par commune, distributions, corrélations ----------
   const featuresOf = (id) => activeLayers.find((l) => l.id === id)?.features ?? NO_FEATURES
@@ -931,10 +951,11 @@ function DashboardInner({ category }) {
 
   return (
     <div className="dashboard">
-      <AppHeader active={category.id} oldestDate={oldest} />
+      <AppHeader active={category.id} majDate={freshness.newest} />
       <div className="category-intro">
         <h1><span aria-hidden="true">{category.icon}</span> {category.label}</h1>
         <p>{category.description}</p>
+        <FreshnessBar {...freshness} oldest={oldest} />
       </div>
       <Timeline minYear={TIMELINE_MIN} maxYear={TIMELINE_MAX} />
       <div className="dashboard-top">

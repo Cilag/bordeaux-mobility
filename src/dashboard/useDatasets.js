@@ -65,7 +65,8 @@ export function useDatasets(entries, skipIds = []) {
       return [entry.id, { status: 'erreur', dataset: null, error: r.error?.message ?? 'unknown', degraded: false }]
     }
     const retries = retriesRef.current.get(entry.id) ?? 0
-    return [entry.id, { status: 'pret', dataset: r.data, error: null, degraded: retries > 0 }]
+    // fetchedAt : heure du dernier téléchargement réussi (affichée « actualisé à »).
+    return [entry.id, { status: 'pret', dataset: r.data, error: null, degraded: retries > 0, fetchedAt: r.dataUpdatedAt || null }]
   }))
   /* eslint-enable react-hooks/refs */
 }

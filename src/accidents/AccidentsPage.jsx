@@ -3,6 +3,7 @@ import AppHeader from '../layout/AppHeader'
 import KpiRow from '../dashboard/KpiRow'
 import { useAccidents } from './useAccidents'
 import AccidentsMap from './AccidentsMap'
+import { formatMaj } from '../dashboard/freshness'
 import { filterAccidents, synthese, variation, MODE_LABELS, MODE_ORDER, GRAVITE_LABELS } from '../metrics/accidents'
 import '../dashboard/dashboard.css'
 import './accidents.css'
@@ -14,7 +15,7 @@ const fmtInt = (v) => (v == null ? '—' : Math.round(v).toLocaleString('fr-FR')
 const fmtVar = (v) => (v == null ? null : `${v > 0 ? '+' : ''}${v.toFixed(0)} % vs année précédente`)
 
 export default function AccidentsPage({ category }) {
-  const { annees, parAnnee, accidents, loading, errors, degraded, generatedAt } = useAccidents()
+  const { annees, parAnnee, accidents, loading, errors, degraded, miseAJour, fetchedAt } = useAccidents()
   const [annee, setAnnee] = useState(null) // null = toutes les années
   const [commune, setCommune] = useState(null)
   const [mode, setMode] = useState(null)
@@ -23,6 +24,10 @@ export default function AccidentsPage({ category }) {
   // Année par défaut : la plus récente publiée, dès qu'elle est connue.
   const derniere = annees.length ? annees[annees.length - 1] : null
   const anneeActive = annee === 'toutes' ? null : (annee ?? derniere)
+
+  const majJeu = miseAJour ? new Date(miseAJour) : null
+  const majAnnee = anneeActive && parAnnee[anneeActive]?.miseAJour ? new Date(parAnnee[anneeActive].miseAJour) : null
+  const majAffichee = majAnnee ?? majJeu
 
   const communes = useMemo(() => [...new Set(accidents.map((a) => a.commune))].sort((a, b) => a.localeCompare(b, 'fr')), [accidents])
   // Base sans filtre d'année : pour l'évolution annuelle.
@@ -51,12 +56,22 @@ export default function AccidentsPage({ category }) {
 
   return (
     <div className="dashboard accidents-page">
-      <AppHeader active={category.id} />
+      <AppHeader active={category.id} majDate={majJeu} />
       <div className="category-intro">
         <h1><span aria-hidden="true">{category.icon}</span> {category.label}</h1>
         <p>
           Accidents corporels de la circulation sur les 28 communes de Bordeaux Métropole, {annees[0] ?? 2020}–{derniere ?? '…'}.
           Source : fichiers BAAC de l&apos;ONISR publiés sur data.gouv.fr, filtrés et agrégés côté serveur.
+        </p>
+        <p className="freshness-bar" role="status">
+          <span className="freshness-item">
+            <span aria-hidden="true">🕒</span> Dernière mise à jour des données : <strong>{majJeu ? formatMaj(majJeu) : (loading ? 'chargement…' : 'date inconnue')}</strong> (data.gouv.fr)
+          </span>
+          {anneeActive && majAnnee && (
+            <span className="freshness-item">Fichiers {anneeActive} : {formatMaj(majAnnee)}</span>
+          )}
+          {fetchedAt && <span className="freshness-item">Actualisé {formatMaj(new Date(fetchedAt))}</span>}
+          <span className="freshness-item freshness-src">Publication annuelle : l&apos;année N paraît à l&apos;automne N+1</span>
         </p>
       </div>
 
@@ -135,7 +150,7 @@ export default function AccidentsPage({ category }) {
             annees={annees}
             anneeActive={anneeActive}
             loading={loading && !accidents.length}
-            date={generatedAt ? new Date(generatedAt) : null}
+            date={majAffichee}
             onSelectCommune={toggleCommune}
           />
         </Suspense>

@@ -73,3 +73,13 @@
   .app-header-freshness { display: none; }
   .chart-grid { grid-template-columns: 1fr; }
 }
+
+/* Bandeau de fraîcheur des données */
+.freshness-bar {
+  display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; align-items: center;
+  margin-top: 0.5rem; font-size: 0.8rem; color: #3a4554;
+}
+.category-intro p.freshness-bar { max-width: none; color: #3a4554; font-size: 0.8rem; }
+.freshness-item strong { color: #14304f; }
+.freshness-src { color: #6b7a8a; }
+.freshness-old { color: #8a5a16; }

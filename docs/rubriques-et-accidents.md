@@ -23,6 +23,19 @@ dépendent (`KPI_NEEDS`, `CHART_NEEDS`, `COLUMN_NEEDS` dans `DashboardPage.jsx`)
 Les anciennes URL `/dashboard/mobilite` et `/dashboard/stationnement`
 redirigent vers `transports` et `stationnement`.
 
+## Dates de mise à jour affichées
+
+- **Rubriques DataHub** : bandeau sous le titre avec la *dernière mise à jour
+  des données* (date la plus récente du champ `mdate` sur tous les objets des
+  jeux chargés, et le jeu concerné), l'heure du dernier téléchargement par le
+  site (« Actualisé à »), le rythme de rafraîchissement (60 s en temps réel)
+  et le jeu le plus ancien. Même date dans l'en-tête, la légende de la carte
+  (par jeu) et sur chaque graphique (jeu dont il dépend).
+- **Accidents** : date `last_modified` des fichiers sur data.gouv.fr (jeu
+  entier et année sélectionnée), pas l'heure de calcul du serveur.
+- **Accueil** : rythme de mise à jour de chaque rubrique (temps réel,
+  quotidien, annuel), sans rien télécharger.
+
 ## Accidents corporels de la circulation (BAAC)
 
 - **Source** : « Bases de données annuelles des accidents corporels de la
@@ -39,8 +52,8 @@ redirigent vers `transports` et `stationnement`.
 
 | Requête | Réponse | Cache CDN |
 |---|---|---|
-| `GET /api/accidents` | `{ annees: [2020, …] }` | 1 jour, SWR 7 jours |
-| `GET /api/accidents?annee=2025` | `{ annee, accidents: [...], source, generatedAt }` (~210 Ko, ~35 Ko gzip) | 7 jours, SWR 30 jours |
+| `GET /api/accidents` | `{ annees: [2020, …], derniereMiseAJour, misesAJour: { annee: date } }` | 1 jour, SWR 7 jours |
+| `GET /api/accidents?annee=2025` | `{ annee, accidents: [...], source, miseAJour, generatedAt }` (~210 Ko, ~35 Ko gzip) | 7 jours, SWR 30 jours |
 
 La fonction (`api/accidents.js`, région `cdg1`, `maxDuration` 60 s) lit la
 fiche data.gouv.fr pour trouver les URL du millésime (les noms de fichiers

@@ -1,8 +1,8 @@
 // Function Vercel (Node runtime) — accidents corporels de la circulation
 // routière sur Bordeaux Métropole, pré-agrégés côté serveur.
 //
-//   GET /api/accidents             → { annees: [2020, …] } (millésimes publiés)
-//   GET /api/accidents?annee=2024  → { annee, source, generatedAt, accidents: [...] }
+//   GET /api/accidents             → { annees, derniereMiseAJour, misesAJour } (millésimes publiés)
+//   GET /api/accidents?annee=2024  → { annee, source, miseAJour, generatedAt, accidents: [...] }
 //
 // Les CSV nationaux (~30 Mo par année) ne transitent jamais par le navigateur :
 // la fonction les télécharge depuis data.gouv.fr, garde les ~800 accidents
@@ -11,7 +11,7 @@
 // donc le téléchargement n'a lieu qu'au premier appel après expiration.
 // Aucune clé n'est nécessaire (données publiques, Licence Ouverte).
 import {
-  DATAGOUV_DATASET_ID, PREMIERE_ANNEE, buildAccidents, pickResources, availableYears,
+  DATAGOUV_DATASET_ID, PREMIERE_ANNEE, buildAccidents, pickResources, availableYears, yearUpdatedAt,
 } from '../src/datasets/accidents/baac.js'
 
 const DATASET_URL = `https://www.data.gouv.fr/api/1/datasets/${DATAGOUV_DATASET_ID}/`
@@ -41,7 +41,14 @@ export default async function handler(req, res) {
     const dataset = JSON.parse(await fetchText(DATASET_URL))
     if (annee == null) {
       res.setHeader('Cache-Control', CACHE_LIST)
-      return res.status(200).json({ annees: availableYears(dataset), source: DATASET_URL })
+      const annees = availableYears(dataset)
+      return res.status(200).json({
+        annees,
+        // Dates de publication / correction sur data.gouv.fr (pas l'heure de calcul).
+        derniereMiseAJour: dataset.last_update ?? dataset.last_modified ?? null,
+        misesAJour: Object.fromEntries(annees.map((a) => [a, yearUpdatedAt(dataset, a)])),
+        source: DATASET_URL,
+      })
     }
     const urls = pickResources(dataset, annee)
     if (!urls) {
@@ -53,7 +60,12 @@ export default async function handler(req, res) {
     ])
     const out = buildAccidents({ caracteristiques, vehicules, usagers }, annee)
     res.setHeader('Cache-Control', CACHE_OK)
-    return res.status(200).json({ ...out, source: urls.caracteristiques, generatedAt: new Date().toISOString() })
+    return res.status(200).json({
+      ...out,
+      source: urls.caracteristiques,
+      miseAJour: yearUpdatedAt(dataset, annee),
+      generatedAt: new Date().toISOString(),
+    })
   } catch (err) {
     res.setHeader('Cache-Control', 'no-store')
     return res.status(502).json({ error: 'data.gouv.fr indisponible', detail: err.message, region: process.env.VERCEL_REGION ?? null })

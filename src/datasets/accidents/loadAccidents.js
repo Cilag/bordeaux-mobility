@@ -28,7 +28,8 @@ export function normalizeAccidentsPayload(json, annee) {
       modes: Array.isArray(a.modes) ? a.modes : [],
       victimes: Array.isArray(a.victimes) ? a.victimes : [],
     }))
-  return { annee: Number(json.annee) || annee, generatedAt: json.generatedAt ?? null, accidents, degraded: false }
+  const date = (v) => (v && !Number.isNaN(Date.parse(v)) ? v : null)
+  return { annee: Number(json.annee) || annee, miseAJour: date(json.miseAJour), generatedAt: date(json.generatedAt), accidents, degraded: false }
 }
 
 async function getJson(url) {
@@ -50,15 +51,19 @@ export async function loadAccidentsYear(annee) {
   }
 }
 
-// Millésimes disponibles ; repli sur la plage attendue si l'API ne répond pas
-// (les années absentes s'afficheront alors en erreur, sans bloquer les autres).
+// Millésimes disponibles + date de dernière mise à jour du jeu sur
+// data.gouv.fr ; repli sur la plage attendue si l'API ne répond pas (les
+// années absentes s'afficheront alors en erreur, sans bloquer les autres).
 export async function loadAccidentsYears(now = new Date()) {
   try {
     const json = await getJson('/api/accidents')
     const years = (json?.annees ?? []).filter((y) => Number.isInteger(y) && y >= PREMIERE_ANNEE)
-    if (years.length) return years
+    if (years.length) {
+      const maj = json.derniereMiseAJour && !Number.isNaN(Date.parse(json.derniereMiseAJour)) ? json.derniereMiseAJour : null
+      return { annees: years, derniereMiseAJour: maj, misesAJour: json.misesAJour ?? {} }
+    }
   } catch { /* repli ci-dessous */ }
-  const out = []
-  for (let y = PREMIERE_ANNEE; y < now.getFullYear(); y++) out.push(y)
-  return out
+  const annees = []
+  for (let y = PREMIERE_ANNEE; y < now.getFullYear(); y++) annees.push(y)
+  return { annees, derniereMiseAJour: null, misesAJour: {} }
 }
