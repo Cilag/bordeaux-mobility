@@ -4,8 +4,9 @@ import { dashboardReducer, initialState } from './dashboardReducer'
 
 const DashboardContext = createContext(null)
 
-export function DashboardProvider({ domaine, children }) {
-  const [state, dispatch] = useReducer(dashboardReducer, domaine, initialState)
+// scope : domaine historique ou rubrique (cf. dashboardReducer.initialState).
+export function DashboardProvider({ domaine, scope = domaine, children }) {
+  const [state, dispatch] = useReducer(dashboardReducer, scope, initialState)
   return (
     <DashboardContext.Provider value={{ state, dispatch }}>
       {children}

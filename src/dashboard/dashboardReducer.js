@@ -1,11 +1,19 @@
 import { deferredIds } from '../datasets/registry'
+import { entriesForCategory } from '../categories/categories'
 
-export function initialState(domaine) {
+// scope : identifiant de domaine historique ('mobilite' | 'stationnement') ou
+// rubrique de navigation (src/categories/categories.js).
+function deferredFor(scope) {
+  if (typeof scope === 'string') return deferredIds(scope)
+  return entriesForCategory(scope).filter((e) => e.differe).map((e) => e.id)
+}
+
+export function initialState(scope) {
   return {
-    domaine,
+    domaine: scope,
     // disabledIds : id des jeux désactivés. Par défaut : les référentiels lourds
     // marqués `differe` dans le registre (téléchargés seulement s'ils sont cochés).
-    filters: { categories: [], disabledIds: deferredIds(domaine), modes: [], zone: null, annee: null, from: null, to: null },
+    filters: { categories: [], disabledIds: deferredFor(scope), modes: [], zone: null, annee: null, from: null, to: null },
   }
 }
 
