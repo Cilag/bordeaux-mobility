@@ -1,0 +1,39 @@
+.home { min-height: 100vh; background: #f4f6f8; color: #1f2933; font-family: system-ui, sans-serif; }
+.home-main { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; }
+.home-hero h1 { font-size: clamp(1.4rem, 3.5vw, 2.1rem); color: #14304f; line-height: 1.2; }
+.home-hero p { margin-top: 0.5rem; color: #4b5a6a; max-width: 62ch; font-size: 1rem; }
+.home-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.home-card {
+  height: 100%;
+  display: flex; flex-direction: column; gap: 0.45rem;
+  padding: 1.1rem 1.15rem 1rem;
+  background: #fff;
+  border: 1px solid #dde3ea;
+  border-top: 4px solid var(--cat-color);
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.home-card:hover, .home-card:focus-visible { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1); }
+.home-card:focus-visible { outline: 2px solid var(--cat-color); outline-offset: 2px; }
+.home-card-icon {
+  width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 1.4rem;
+  background: color-mix(in srgb, var(--cat-color) 12%, #fff);
+}
+.home-card-title { font-size: 1.08rem; font-weight: 700; color: #14304f; }
+.home-card-desc { font-size: 0.88rem; color: #4b5a6a; flex: 1; }
+.home-card-meta { display: flex; align-items: center; justify-content: space-between; font-size: 0.75rem; color: #6b7a8a; margin-top: 0.3rem; }
+.home-card-go { font-size: 1.1rem; color: var(--cat-color); font-weight: 700; }
+.home-foot { margin-top: 2rem; font-size: 0.78rem; color: #6b7a8a; }
+@media (prefers-reduced-motion: reduce) { .home-card { transition: none; } }
+.home-card-fresh { font-size: 0.75rem; color: #4b5a6a; display: inline-flex; align-items: center; gap: 6px; }
+.home-card-fresh::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.home-card-fresh.is-live::before { background: #16a34a; box-shadow: 0 0 0 3px #16a34a33; }

@@ -33,6 +33,18 @@
     {
       "source": "/dashboard/:path*",
       "destination": "/index.html"
+    },
+    {
+      "source": "/categorie/:path*",
+      "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/accidents.js": {
+      "maxDuration": 60
+    },
+    "api/bilan.js": {
+      "maxDuration": 60
+    }
+  }
 }

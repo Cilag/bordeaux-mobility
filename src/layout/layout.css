@@ -1,0 +1,85 @@
+/* ----------- En-tête commun : marque + onglets de rubriques ----------- */
+.app-header {
+  background: #14304f;
+  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 1100; /* au-dessus des contrôles Leaflet */
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+.app-header-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.55rem 1rem 0.35rem;
+}
+.app-brand { display: flex; align-items: center; gap: 0.5rem; color: #fff; text-decoration: none; font-size: 1rem; }
+.app-brand-mark {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  background: linear-gradient(135deg, #2c8c5c, #1e88e5); font-size: 1rem;
+}
+.app-brand-text strong { font-weight: 700; }
+.app-header-freshness { margin-left: auto; font-size: 0.75rem; color: #c3d2e2; }
+.category-tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem 0.75rem 0.55rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.category-tabs::-webkit-scrollbar { display: none; }
+.category-tab {
+  flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  color: #dbe6f1;
+  text-decoration: none;
+  font-size: 0.86rem;
+  border: 1px solid #ffffff2e;
+  transition: background 0.15s, color 0.15s;
+}
+.category-tab:hover { background: #ffffff1a; color: #fff; }
+.category-tab.active {
+  background: #fff;
+  color: #14304f;
+  font-weight: 600;
+  border-color: #fff;
+  box-shadow: inset 0 -3px 0 var(--cat-color, #1e3a5f);
+}
+.category-tab:focus-visible, .app-brand:focus-visible { outline: 2px solid #9cc7ff; outline-offset: 2px; }
+
+/* Titre de rubrique sous l'en-tête */
+.category-intro { padding: 0.9rem 1rem 0.2rem; }
+.category-intro h1 { font-size: 1.25rem; color: #14304f; display: flex; gap: 0.45rem; align-items: center; }
+.category-intro p { margin-top: 0.2rem; color: #4b5a6a; font-size: 0.88rem; max-width: 70ch; }
+.page-loading { padding: 3rem 1rem; }
+
+/* Squelette de chargement */
+.skeleton {
+  display: grid; place-items: center; color: #5a6b7d; font-size: 0.9rem;
+  background: linear-gradient(90deg, #eef2f6 25%, #f7f9fb 50%, #eef2f6 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s infinite linear;
+}
+@keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ----------- Mise en page mobile des rubriques ----------- */
+@media (max-width: 900px) {
+  .dashboard-top { grid-template-columns: 1fr; grid-template-rows: auto; }
+  .dashboard-map { height: 62vh; order: -1; }
+  .filter-rail { max-height: 46vh; }
+  .app-header-freshness { display: none; }
+  .chart-grid { grid-template-columns: 1fr; }
+}
+
+/* Bandeau de fraîcheur des données */
+.freshness-bar {
+  display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; align-items: center;
+  margin-top: 0.5rem; font-size: 0.8rem; color: #3a4554;
+}
+.category-intro p.freshness-bar { max-width: none; color: #3a4554; font-size: 0.8rem; }
+.freshness-item strong { color: #14304f; }
+.freshness-src { color: #6b7a8a; }
+.freshness-old { color: #8a5a16; }

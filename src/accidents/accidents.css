@@ -1,0 +1,60 @@
+.acc-toolbar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem;
+  padding: 0.6rem 1rem;
+}
+.acc-years { display: flex; flex-wrap: wrap; gap: 4px; }
+.acc-years button {
+  font: inherit; font-size: 0.82rem; font-variant-numeric: tabular-nums;
+  padding: 0.38rem 0.7rem; border-radius: 999px; border: 1px solid #cfd8e2; background: #fff; color: #1f2933; cursor: pointer;
+}
+.acc-years button.active { background: #b91c1c; border-color: #b91c1c; color: #fff; font-weight: 600; }
+.acc-years button.is-error { border-style: dashed; color: #9aa5b1; }
+.acc-toolbar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.7rem; color: #5a6b7d; text-transform: uppercase; letter-spacing: 0.4px; }
+.acc-toolbar select { font: inherit; font-size: 0.85rem; text-transform: none; letter-spacing: 0; padding: 0.32rem 0.4rem; border: 1px solid #cfd8e2; border-radius: 8px; background: #fff; min-width: 160px; }
+.acc-reset { font: inherit; font-size: 0.8rem; padding: 0.35rem 0.7rem; border: 1px solid #1e3a5f; border-radius: 8px; background: #fff; color: #1e3a5f; cursor: pointer; }
+.acc-warning { margin: 0 1rem; padding: 0.45rem 0.75rem; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 0.82rem; }
+
+.acc-layout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 12px;
+  padding: 12px;
+}
+.acc-map-card {
+  height: calc(100vh - 250px);
+  min-height: 420px;
+  border-radius: 12px; overflow: hidden; border: 1px solid #d4d4d8; background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.skeleton-map { height: 100%; }
+.acc-side .kpi-row { flex-direction: column; flex-wrap: nowrap; }
+.acc-side .kpi-card { flex: none; }
+
+.accidents-map { position: relative; height: 100%; }
+.accidents-map-legend {
+  position: absolute; left: 12px; bottom: 16px; z-index: 500;
+  display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; align-items: center;
+  max-width: calc(100% - 24px);
+  background: #ffffffee; border: 1px solid #d4d4d8; border-radius: 10px; padding: 0.4rem 0.7rem; font-size: 0.78rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+.accidents-map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid #fff; }
+.accidents-map-count { color: #5a6b7d; font-variant-numeric: tabular-nums; }
+
+/* Heatmap jour × heure */
+.heatmap { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+.heatmap-row { display: grid; grid-template-columns: 38px repeat(24, minmax(14px, 1fr)); gap: 3px; align-items: center; }
+.heatmap-cell { height: 22px; border-radius: 4px; }
+.heatmap-day { font-size: 0.75rem; color: #3a4554; }
+.heatmap-hour { font-size: 0.66rem; color: #6b7a8a; }
+.heatmap-scale { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 0.7rem; color: #6b7a8a; margin-top: 4px; }
+.heatmap-gradient { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(185,28,28,.08), rgba(185,28,28,1)); }
+
+@media (max-width: 900px) {
+  .acc-layout { grid-template-columns: 1fr; }
+  .acc-map-card { height: 60vh; min-height: 320px; }
+  .acc-side .kpi-row { flex-direction: row; flex-wrap: wrap; }
+  .acc-side .kpi-card { flex: 1 1 140px; }
+  .acc-toolbar select { min-width: 0; width: 100%; }
+  .acc-toolbar label { flex: 1 1 140px; }
+}

@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
-    "audit:apis": "node scripts/audit-datahub.mjs"
+    "audit:apis": "node scripts/audit-datahub.mjs",
+    "build:accidents": "node scripts/build-accidents.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.100.14",

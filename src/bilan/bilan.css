@@ -1,0 +1,42 @@
+.bilan-section { padding: 0 12px 12px; }
+.bilan-compare { display: grid; grid-template-columns: 1fr 380px; gap: 12px; }
+.bilan-map-card {
+  display: flex; flex-direction: column; min-height: 520px;
+  background: #fff; border: 1px solid #d4d4d8; border-radius: 12px; overflow: hidden;
+}
+.bilan-map-tools { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; padding: 0.6rem 0.75rem; border-bottom: 1px solid #eee; }
+.bilan-map-tools label { display: flex; flex-direction: column; gap: 2px; font-size: 0.7rem; color: #5a6b7d; text-transform: uppercase; letter-spacing: 0.4px; }
+.bilan-map-tools select { font: inherit; font-size: 0.88rem; text-transform: none; letter-spacing: 0; padding: 0.35rem 0.45rem; border: 1px solid #cfd8e2; border-radius: 8px; min-width: 280px; }
+.bilan-map { position: relative; flex: 1; min-height: 460px; }
+.bilan-map-legend {
+  position: absolute; left: 12px; bottom: 16px; z-index: 500; background: #ffffffee;
+  border: 1px solid #d4d4d8; border-radius: 10px; padding: 0.45rem 0.7rem; font-size: 0.75rem; max-width: 260px;
+}
+.bilan-map-scale { display: flex; margin-top: 4px; }
+.bilan-map-scale span { flex: 1; height: 10px; }
+.bilan-map-scale span:first-child { border-radius: 4px 0 0 4px; }
+.bilan-map-scale span:last-child { border-radius: 0 4px 4px 0; }
+.bilan-map-ends { display: flex; justify-content: space-between; color: #6b7a8a; font-size: 0.68rem; }
+
+.bilan-vigilance { background: #fff; border: 1px solid #d4d4d8; border-radius: 12px; padding: 0.75rem 0.9rem; overflow-y: auto; max-height: 580px; }
+.bilan-vigilance h2 { font-size: 1rem; color: #14304f; }
+.bilan-note { font-size: 0.74rem; color: #6b7a8a; margin: 0.2rem 0 0.6rem; }
+.bilan-vigilance ul { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
+.vig { border: 1px solid #e5e9ee; border-left: 4px solid #F59E0B; border-radius: 8px; padding: 0.5rem 0.6rem; font-size: 0.8rem; }
+.vig-haute { border-left-color: #B91C1C; }
+.vig p { margin-top: 0.2rem; color: #3a4554; }
+.vig-piste { color: #0f5132 !important; }
+.vig-commune { all: unset; cursor: pointer; font-weight: 700; color: #14304f; margin-right: 0.4rem; }
+.vig-commune:focus-visible { outline: 2px solid #14304f; outline-offset: 2px; }
+.vig-badge { font-size: 0.68rem; border-radius: 999px; padding: 1px 7px; background: #eef2f6; color: #3a4554; }
+.vig-badge.vig-velo { background: #2c8c5c22; color: #1b6b3e; }
+.vig-badge.vig-pieton { background: #7c3aed1f; color: #5b21b6; }
+.vig-badge.vig-vitesse, .vig-badge.vig-securite { background: #b91c1c1a; color: #991b1b; }
+.vig-badge.vig-tc { background: #1e3a5f1a; color: #1e3a5f; }
+
+@media (max-width: 900px) {
+  .bilan-compare { grid-template-columns: 1fr; }
+  .bilan-map-tools select { min-width: 0; width: 100%; }
+  .bilan-map-tools label { flex: 1 1 100%; }
+  .bilan-vigilance { max-height: none; }
+}

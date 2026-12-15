@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { themeForEntry } from './themes'
-import { formatFreshness } from './freshness'
+import { formatMaj } from './freshness'
 
 // Affiche la liste des jeux de données du domaine actif avec leur état :
 // pastille de couleur du thème, nom, date de dernière MAJ, comptage / statut.
@@ -42,7 +42,7 @@ export default function LayerLegend({ items }) {
                 <span className="layer-dot" style={{ background: color }} />
                 <div className="layer-text">
                   <span className="layer-name">{it.libelle}</span>
-                  <span className="layer-date">MAJ {formatFreshness(it.date)}</span>
+                  <span className="layer-date">MAJ {formatMaj(it.date)}</span>
                 </div>
                 {it.status === 'pret' && it.degraded && (
                   <span className="layer-degraded" title="Récupéré après retry" aria-label="Source dégradée">⚠</span>

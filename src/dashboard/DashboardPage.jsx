@@ -1,14 +1,14 @@
 import { useMemo, useCallback, lazy, Suspense } from 'react'
-import { useParams, Navigate } from 'react-router-dom'
-import { DOMAINES } from '../datasets/schema'
-import { entriesForDomaine } from '../datasets/registry'
+import { entriesForCategory } from '../categories/categories'
 import { DashboardProvider, useDashboard } from './DashboardContext'
 import { useDatasets } from './useDatasets'
 import { useContours } from './useContours'
 import { featureLengthKm } from './geo'
 import { selectDatasets, filterFeatures } from './filtering'
-import { datasetDate, oldestDate } from './freshness'
-import TopBar from './TopBar'
+import { latestDatasetDate, oldestDate, newestDate } from './freshness'
+import FreshnessBar from './FreshnessBar'
+import { refreshFor } from '../datasets/refresh'
+import AppHeader from '../layout/AppHeader'
 import FilterRail from './FilterRail'
 import KpiRow from './KpiRow'
 import {
@@ -25,7 +25,8 @@ import './dashboard.css'
 // s'affichent sans attendre la librairie de graphiques.
 const ChartGrid = lazy(() => import('./ChartGrid'))
 
-const TIMELINE_MIN = 2012
+// Période conservée : 2020 → 2026 (demande utilisateur du 15/12/2026).
+const TIMELINE_MIN = 2020
 const TIMELINE_MAX = 2026
 const NO_FEATURES = []
 const ETAT_VCUB = { ok: 'Disponible', vide: 'Vide', pleine: 'Pleine', 'hors-service': 'Hors service' }
@@ -37,9 +38,67 @@ const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('fr-FR') : '—')
 const texNum = (v, d = 0) => (v == null || !Number.isFinite(v) ? '?'
   : v.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,').replace('.', '{,}'))
 
-function DashboardInner({ domaine }) {
+// Jeux nécessaires à chaque indicateur : un KPI, une formule, un graphique ou
+// une colonne n'apparaît que si la rubrique ouverte charge au moins un de ses
+// jeux (on n'affiche pas « Parkings saturés » dans la rubrique Vélo).
+const KPI_NEEDS = {
+  'Occupation des parkings': ['parkings-hors-voirie'],
+  'Places libres en ouvrage': ['parkings-hors-voirie'],
+  'Parkings saturés': ['parkings-hors-voirie'],
+  'Vélos VCub disponibles': ['vcub-stations'],
+  'Disponibilité VCub': ['vcub-stations'],
+  'Stations vides ou pleines': ['vcub-stations'],
+  'Événements de circulation en cours': ['evenements-circulation'],
+}
+const FORMULA_NEEDS = {
+  'Taux d\'occupation pondéré': ['parkings-hors-voirie'],
+  'Niveau de tension': ['parkings-hors-voirie'],
+  'Corrélation capacité ↔ occupation': ['parkings-hors-voirie'],
+  'Disponibilité VCub': ['vcub-stations'],
+  'Déséquilibre du réseau VCub': ['vcub-stations'],
+  'Corrélation aménagements cyclables ↔ trafic vélo': ['amenagements-cyclables'],
+  'Longueur d\'un tronçon (haversine)': ['couloirs-bus', 'amenagements-cyclables'],
+}
+const CHART_NEEDS = {
+  'vcub-par-commune': ['vcub-stations'],
+  'velo-traffic-par-zone': ['capteurs-velo'],
+  'irve-par-commune': ['irve-bornes', 'irve-stations'],
+  'bus-km-par-commune': ['couloirs-bus'],
+  'amenagements-km-par-commune': ['amenagements-cyclables'],
+  'amenagements-par-annee': ['amenagements-cyclables'],
+  'table-vcub': ['vcub-stations'],
+  'occupation-par-commune': ['parkings-hors-voirie'],
+  'parking-occupancy': ['parkings-hors-voirie'],
+  'capacite-par-commune': ['parkings-hors-voirie'],
+  'top-parkings': ['parkings-hors-voirie'],
+  'table-parkings': ['parkings-hors-voirie'],
+  'vcub-etats': ['vcub-stations'],
+  'vcub-histo': ['vcub-stations'],
+  'table-evenements': ['evenements-circulation'],
+  'parking-tensions': ['parkings-hors-voirie'],
+  'parking-histo': ['parkings-hors-voirie'],
+}
+const COLUMN_NEEDS = {
+  arrets: ['arrets-tbm'], arretsKm2: ['arrets-tbm'],
+  kmCyclables: ['amenagements-cyclables'], kmCyclablesKm2: ['amenagements-cyclables'],
+  stationsVcub: ['vcub-stations'], velos: ['vcub-stations'],
+  irve: ['irve-bornes'], irveKm2: ['irve-bornes'],
+  passagesVelo: ['capteurs-velo'],
+  parkings: ['parkings-hors-voirie'], capacite: ['parkings-hors-voirie'], capaciteKm2: ['parkings-hors-voirie'], taux: ['parkings-hors-voirie'],
+  pmr: ['places-pmr'], pmrKm2: ['places-pmr'],
+  arceaux: ['arceaux-velo'], arceauxKm2: ['arceaux-velo'],
+  deuxRoues: ['emplacements-2roues'], parcsVelo: ['parcs-velo'],
+}
+
+function DashboardInner({ category }) {
   const { state, dispatch } = useDashboard()
-  const entries = useMemo(() => entriesForDomaine(domaine), [domaine])
+  // profil : jeu d'indicateurs historique repris par la rubrique.
+  const domaine = category.profil
+  const entries = useMemo(() => entriesForCategory(category), [category])
+  const has = useMemo(() => {
+    const ids = new Set(entries.map((e) => e.id))
+    return (needs) => !needs || needs.some((id) => ids.has(id))
+  }, [entries])
   const datasetStates = useDatasets(entries, state.filters.disabledIds)
   const { zoneNames, areas, resolver: zoneResolver } = useContours()
 
@@ -64,6 +123,17 @@ function DashboardInner({ domaine }) {
       .filter(Boolean)
   }, [activeEntries, datasetStates, state.filters, zoneResolver])
 
+  // Dernière mise à jour de chaque jeu chargé : date la plus récente du champ
+  // dateField sur tous ses objets (calculée une fois par téléchargement).
+  const majByEntry = useMemo(() => {
+    const out = {}
+    entries.forEach((entry) => {
+      const ds = datasetStates[entry.id]
+      out[entry.id] = ds?.dataset ? latestDatasetDate(entry, ds.dataset) : null
+    })
+    return out
+  }, [entries, datasetStates])
+
   // Lignes de légende : tous les jeux du domaine actif, avec leur état courant
   // et la date du jeu (issue du champ dateField si le jeu est chargé).
   const legendItems = useMemo(() => entries.map((entry) => {
@@ -71,10 +141,10 @@ function DashboardInner({ domaine }) {
     const status = ds?.status ?? 'chargement'
     const layer = activeLayers.find((l) => l.id === entry.id)
     const count = layer ? layer.features.length : (ds?.dataset?.features?.length ?? 0)
-    const date = ds?.dataset ? datasetDate(entry, ds.dataset) : null
+    const date = majByEntry[entry.id] ?? null
     const degraded = ds?.degraded === true
     return { id: entry.id, libelle: entry.libelle, entry, status, count, date, degraded }
-  }), [entries, datasetStates, activeLayers])
+  }), [entries, datasetStates, activeLayers, majByEntry])
 
   // Options des filtres + compteurs par jeu (issus des couches actives).
   const filterOptions = useMemo(() => {
@@ -321,8 +391,8 @@ function DashboardInner({ domaine }) {
         ? `${stats.errored} en erreur`
         : `${stats.features.toLocaleString('fr-FR')} objets sur la carte${stats.inactive ? ` · ${stats.inactive} jeux lourds à cocher` : ''}`,
     })
-    return items
-  }, [domaine, synthParkings, synthVcub, nbEvenements, stats])
+    return items.filter((k) => has(KPI_NEEDS[k.label]))
+  }, [domaine, synthParkings, synthVcub, nbEvenements, stats, has])
 
   // VCub par commune : vélos disponibles vs places libres.
   const vcubByCommune = useMemo(() => {
@@ -341,20 +411,27 @@ function DashboardInner({ domaine }) {
   }, [stationsVcub])
 
   const oldest = useMemo(
-    () => oldestDate(activeLayers.map((l) => datasetDate(l.entry, l.dataset))),
-    [activeLayers],
+    () => oldestDate(activeLayers.map((l) => majByEntry[l.id])),
+    [activeLayers, majByEntry],
   )
+  // Jeu le plus récemment mis à jour à la source + dernier téléchargement.
+  const freshness = useMemo(() => {
+    const loaded = entries.filter((e) => datasetStates[e.id]?.status === 'pret')
+    const newest = newestDate(loaded.map((e) => majByEntry[e.id]))
+    const newestEntry = newest ? loaded.find((e) => majByEntry[e.id]?.getTime() === newest.getTime()) : null
+    const fetched = loaded.map((e) => datasetStates[e.id]?.fetchedAt).filter(Boolean)
+    return {
+      newest,
+      newestLabel: newestEntry?.libelle ?? null,
+      fetchedAt: fetched.length ? new Date(Math.max(...fetched)) : null,
+      realtime: loaded.some((e) => refreshFor(e.source?.datahubId).refetchMs),
+      loading: entries.some((e) => datasetStates[e.id]?.status === 'chargement'),
+    }
+  }, [entries, datasetStates, majByEntry])
 
   // Date de mise à jour d'un jeu précis (par id) — pour afficher la fraîcheur
   // dans le diagramme qui dépend de ce jeu en particulier.
-  const dateOf = useMemo(() => {
-    const cache = {}
-    entries.forEach((entry) => {
-      const ds = datasetStates[entry.id]
-      cache[entry.id] = ds?.dataset ? datasetDate(entry, ds.dataset) : null
-    })
-    return (id) => cache[id] ?? null
-  }, [entries, datasetStates])
+  const dateOf = useMemo(() => (id) => majByEntry[id] ?? null, [majByEntry])
 
   // ---------- Croisements par commune, distributions, corrélations ----------
   const featuresOf = (id) => activeLayers.find((l) => l.id === id)?.features ?? NO_FEATURES
@@ -469,6 +546,10 @@ function DashboardInner({ domaine }) {
       },
     ]
   }, [domaine, synthParkings, synthVcub, correlation])
+  const visibleFormulas = useMemo(
+    () => formulaItems.filter((f) => has(FORMULA_NEEDS[f.titre])),
+    [formulaItems, has],
+  )
 
   const extraCharts = useMemo(() => {
     const st = (data) => (data.length === 0 ? 'vide' : 'pret')
@@ -831,7 +912,7 @@ function DashboardInner({ domaine }) {
   const allCharts = useMemo(() => {
     const formulas = {
       key: 'formules', title: '📐 Formules et calculs sur les données du moment', status: 'pret', wide: true,
-      type: 'formulas', data: formulaItems, date: oldest,
+      type: 'formulas', data: visibleFormulas, date: oldest,
     }
     const tables = charts.filter((c) => c.type === 'table')
     const inventaire = ['features-par-commune', 'mode-distribution', 'top-datasets']
@@ -845,8 +926,19 @@ function DashboardInner({ domaine }) {
     const dated = extraCharts.map((c) => ({ ...c, date: DATE_SOURCE[c.key] ? dateOf(DATE_SOURCE[c.key]) : oldest }))
     const extraTables = dated.filter((c) => c.type === 'table')
     const extraOthers = dated.filter((c) => c.type !== 'table')
-    return [formulas, ...main, ...extraOthers, ...extraTables, ...tables, ...charts.filter((c) => inventaire.includes(c.key))]
-  }, [charts, extraCharts, formulaItems, oldest, dateOf, domaine])
+    // Corrélation : n'a de sens que si les deux jeux comparés sont chargés.
+    const corrNeeds = domaine === 'mobilite' ? ['amenagements-cyclables'] : ['parkings-hors-voirie']
+    const pertinent = (c) => (c.key === 'correlation' ? has(corrNeeds) : has(CHART_NEEDS[c.key]))
+    // Tableaux par commune : uniquement les colonnes des jeux de la rubrique.
+    const trimColumns = (c) => {
+      if (c.key !== 'table-communes') return c
+      const columns = c.props.columns.filter((col) => has(COLUMN_NEEDS[col.key]))
+      return { ...c, props: { ...c.props, columns } }
+    }
+    const tablePertinente = (c) => c.key !== 'table-communes' || c.props.columns.length > 2
+    const ordered = [...(visibleFormulas.length ? [formulas] : []), ...main, ...extraOthers, ...extraTables, ...tables, ...charts.filter((c) => inventaire.includes(c.key))]
+    return ordered.filter(pertinent).map(trimColumns).filter(tablePertinente)
+  }, [charts, extraCharts, visibleFormulas, oldest, dateOf, domaine, has])
 
   // Cross-filtering : un clic sur une commune filtre la carte, les KPI et les
   // graphiques ; un second clic sur la même commune retire le filtre.
@@ -859,13 +951,18 @@ function DashboardInner({ domaine }) {
 
   return (
     <div className="dashboard">
-      <TopBar domaine={domaine} oldestDate={oldest} />
+      <AppHeader active={category.id} majDate={freshness.newest} />
+      <div className="category-intro">
+        <h1><span aria-hidden="true">{category.icon}</span> {category.label}</h1>
+        <p>{category.description}</p>
+        <FreshnessBar {...freshness} oldest={oldest} />
+      </div>
       <Timeline minYear={TIMELINE_MIN} maxYear={TIMELINE_MAX} />
       <div className="dashboard-top">
         <FilterRail options={filterOptions} />
         <div className="dashboard-map">
           {empty
-            ? <p className="state-msg">Aucune source configurée pour ce domaine.</p>
+            ? <p className="state-msg">Aucune source configurée pour cette rubrique.</p>
             : (
               <>
                 <DashboardMap layers={activeLayers} />
@@ -896,13 +993,13 @@ function DashboardInner({ domaine }) {
   )
 }
 
-export default function DashboardPage() {
-  const { domaine } = useParams()
-  if (!DOMAINES.includes(domaine)) return <Navigate to="/dashboard/mobilite" replace />
-  // key force le remontage (et la réinitialisation du reducer) au changement de domaine.
+// category : rubrique de navigation (src/categories/categories.js).
+// Seuls ses jeux sont téléchargés, à l'ouverture de la rubrique.
+export default function DashboardPage({ category }) {
+  // key force le remontage (et la réinitialisation des filtres) au changement de rubrique.
   return (
-    <DashboardProvider key={domaine} domaine={domaine}>
-      <DashboardInner domaine={domaine} />
+    <DashboardProvider key={category.id} scope={category}>
+      <DashboardInner category={category} />
     </DashboardProvider>
   )
 }
