@@ -88,3 +88,43 @@ npm run build:accidents -- 2025  # une année
 ```
 
 Une année en erreur n'empêche pas l'affichage des autres (bandeau d'alerte).
+
+## Bilan routier annuel (`/categorie/bilan`)
+
+Rubrique d'aide à la décision : pour une année choisie (2020 → dernière année publiée),
+elle croise accidentologie, vitesses mesurées et offre de transport, commune par commune,
+en ratios par habitant et par km².
+
+### Sources
+
+| Donnée | Source | Rafraîchissement |
+|---|---|---|
+| Accidents corporels | `/api/accidents?annee=` (BAAC, data.gouv.fr) | annuel |
+| Population, surface | Table statique `src/datasets/communes/communes.js` (INSEE via geo.api.gouv.fr, EPCI 243300316) | annuel (à relever à chaque millésime INSEE) |
+| Contours des communes | DataHub `FV_COMMU_S` | référentiel |
+| Offre actuelle | DataHub `SV_ARRET_P`, `SV_COULOIR_L`, `FV_TRVEL_L`, `CI_VCUB_P`, `ST_PARK_P`, `ST_IRVE_PDC_P`, `ST_ARCEAU_P`, `ST_AUTOPARTAGE_P` | quotidien |
+| Vitesses et trafic | DataHub `PC_CAPTE_PONCT_P` (comptages ponctuels : `annee`, `insee`, `v85_vl`, `tmjo_tv`, `tmjo_pl`) | annuel |
+
+### Endpoint `GET /api/bilan`
+
+Agrège côté serveur (la clé `DATAHUB_API_KEY` reste côté serveur) et renvoie
+`{ communes, jeuxManquants, comptages: { [annee]: { metropole, communes } }, misesAJour, generatedAt }`.
+Cache CDN 24 h (`stale-while-revalidate` 7 j) ; 5 min seulement si un jeu manque.
+Renvoie 503 si la clé n'est pas configurée (cas des déploiements Preview).
+
+Limites des comptages ponctuels : les sites mesurés changent chaque année, les valeurs
+annuelles sont donc une **tendance**, pas une série sur des points fixes. En 2021, le code
+INSEE manque sur la plupart des enregistrements (rattachement par contour communal).
+Les enregistrements d'année 1900 sont ignorés.
+
+### Points de vigilance (règles explicites, `src/metrics/bilan.js`)
+
+Communes de plus de 3 000 habitants, comparées à la moyenne métropolitaine (seuil 1,3) :
+
+- **Vélo** : victimes à vélo / hab. ≥ 1,3 × moyenne et km cyclables / hab. < moyenne.
+- **Piétons** : victimes piétonnes / hab. ≥ 1,3 × moyenne.
+- **Transports en commun** : densité ≥ moyenne et arrêts / km² < moyenne / 1,3.
+- **Sécurité** : accidents / hab. ≥ 1,5 × moyenne.
+- **Vitesse** : V85 médiane > 50 km/h sur au moins 5 comptages de l'année.
+
+Priorité « haute » à partir de 2 × la moyenne. Ce sont des pistes d'analyse, pas des diagnostics.

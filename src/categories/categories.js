@@ -11,6 +11,16 @@ import { REGISTRY } from '../datasets/registry.js'
 
 export const CATEGORIES = [
   {
+    id: 'bilan',
+    label: 'Bilans & aménagement',
+    short: 'Bilans',
+    icon: '📊',
+    color: '#0F766E',
+    description: 'Comparer les 28 communes : offre de transport, réseau cyclable, stationnement et accidents ramenés à la population, avec des points de vigilance pour orienter les aménagements.',
+    type: 'bilan',
+    source: 'DataHub Bordeaux Métropole, ONISR, INSEE',
+  },
+  {
     id: 'transports',
     label: 'Transports en commun',
     short: 'TBM',

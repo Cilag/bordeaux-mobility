@@ -8,6 +8,7 @@ import './home.css'
 // niveaux de fraîcheur de ses jeux (src/datasets/refresh.js).
 function cadence(category) {
   if (category.type === 'accidents') return { label: 'Mise à jour annuelle', live: false }
+  if (category.type === 'bilan') return { label: 'Inventaires du jour + accidents annuels', live: false }
   const tiers = entriesForCategory(category).map((e) => tierOf(e.source?.datahubId))
   if (tiers.includes('temps-reel')) return { label: 'Temps réel, actualisé toutes les 60 s', live: true }
   return { label: 'Inventaires mis à jour chaque jour', live: false }
@@ -29,7 +30,7 @@ export default function HomePage() {
         </section>
         <ul className="home-grid">
           {CATEGORIES.map((c) => {
-            const n = c.type === 'accidents' ? null : entriesForCategory(c).length
+            const n = c.type ? null : entriesForCategory(c).length
             return (
               <li key={c.id}>
                 <Link to={`/categorie/${c.id}`} className="home-card" style={{ '--cat-color': c.color }}>
