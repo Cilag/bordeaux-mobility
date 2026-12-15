@@ -15,8 +15,10 @@ import {
 } from '../src/datasets/accidents/baac.js'
 
 const DATASET_URL = `https://www.data.gouv.fr/api/1/datasets/${DATAGOUV_DATASET_ID}/`
-const CACHE_OK = 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000'
-const CACHE_LIST = 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+// max-age=0 : le navigateur revalide auprès du CDN (réponse rapide) au lieu de
+// garder 1 h une réponse d'un ancien déploiement.
+const CACHE_OK = 'public, max-age=0, s-maxage=604800, stale-while-revalidate=2592000'
+const CACHE_LIST = 'public, max-age=0, s-maxage=86400, stale-while-revalidate=604800'
 
 
 async function fetchText(url) {
